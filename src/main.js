@@ -14,6 +14,7 @@ import {
   searchStations,
 } from './services/radioApi.js';
 import { RadioAudioEngine } from './services/audioEngine.js';
+import { FractalVisualizer } from './services/fractalVisualizer.js';
 import {
   clearRecent,
   getFavorites,
@@ -77,6 +78,11 @@ const el = {
   btnMute: document.getElementById('btn-mute'),
   volumeSlider: document.getElementById('volume-slider'),
   volPct: document.getElementById('vol-pct'),
+  fractalVisor: document.getElementById('fractal-visor'),
+  fractalCanvas: document.getElementById('fractal-canvas'),
+  fractalFsTitle: document.getElementById('fractal-fs-title'),
+  fractalFsSub: document.getElementById('fractal-fs-sub'),
+  fractalFsClose: document.getElementById('fractal-fs-close'),
   tunerError: document.getElementById('tuner-error'),
   tunerErrorMsg: document.getElementById('tuner-error-msg'),
   btnTryNext: document.getElementById('btn-try-next'),
@@ -119,12 +125,22 @@ const el = {
   toast: document.getElementById('toast'),
 };
 
+// ==================== FRACTAL VISUALIZER ====================
+const fractalVis = new FractalVisualizer({
+  container: el.fractalVisor,
+  canvas: el.fractalCanvas,
+  hudTitle: el.fractalFsTitle,
+  hudSub: el.fractalFsSub,
+  btnClose: el.fractalFsClose,
+});
+
 // ==================== AUDIO ENGINE ====================
 const engine = new RadioAudioEngine({
   onStateChange: ({ status, station, volume, muted }) => {
     state.playerStatus = status;
     state.currentStation = station;
     renderTunerState(status, station, volume, muted);
+    fractalVis.setPlaybackState({ status, station, volume, muted });
     syncActiveCards();
   },
   onError: (msg) => {
@@ -927,12 +943,21 @@ function bindEvents() {
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && fractalVis.isFullscreen()) {
+      fractalVis.exitFullscreen();
+      return;
+    }
     if (e.key === 'Escape' && !el.countryModal.hidden) {
       closeCountryModal();
       return;
     }
     const tag = document.activeElement?.tagName;
     if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+    if (e.key === 'Enter' && document.activeElement === el.fractalVisor) {
+      e.preventDefault();
+      fractalVis.toggleFullscreen();
+      return;
+    }
     if (e.code === 'Space' && state.currentStation) {
       e.preventDefault();
       engine.togglePlayPause();

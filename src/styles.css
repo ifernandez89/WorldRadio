@@ -388,8 +388,8 @@ button {
 
 .tuner-main-grid {
   display: grid;
-  grid-template-columns: minmax(260px, 1fr) minmax(300px, 1.35fr);
-  gap: 22px;
+  grid-template-columns: minmax(250px, 0.92fr) minmax(320px, 1.48fr);
+  gap: 20px;
   align-items: center;
 }
 
@@ -528,8 +528,228 @@ button {
 .station-deck {
   display: flex;
   flex-direction: column;
-  gap: 14px;
+  gap: 12px;
   min-width: 0;
+}
+
+.station-deck-body {
+  display: grid;
+  grid-template-columns: minmax(210px, 1fr) minmax(132px, 174px) auto;
+  grid-template-rows: auto auto;
+  column-gap: 14px;
+  row-gap: 14px;
+  align-items: center;
+}
+
+.station-deck-body .active-station-head {
+  grid-column: 1 / 2;
+  grid-row: 1;
+}
+
+.station-deck-body .transport-buttons {
+  grid-column: 1 / 2;
+  grid-row: 2;
+}
+
+.station-deck-body .fractal-visor:not(.is-fullscreen) {
+  grid-column: 2 / 3;
+  grid-row: 1 / 3;
+  align-self: stretch;
+  min-height: 98px;
+}
+
+.station-deck-body .volume-control {
+  grid-column: 3 / 4;
+  grid-row: 2;
+  align-self: end;
+  justify-self: end;
+}
+
+/* Subtle Fractal Visualizer (HB's Fractal WebGL) */
+.fractal-visor {
+  position: relative;
+  border-radius: var(--radius-md);
+  background: #080a0e;
+  border: 1px solid var(--border-hairline);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.72);
+  overflow: hidden;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: manipulation;
+  transition: border-color 0.22s ease, box-shadow 0.22s ease;
+}
+
+.fractal-visor:hover,
+.fractal-visor:focus-visible {
+  border-color: var(--border-strong);
+  box-shadow: inset 0 2px 12px rgba(0, 0, 0, 0.65), 0 0 18px rgba(39, 232, 167, 0.12);
+  outline: none;
+}
+
+.tuner-deck[data-status='playing'] .fractal-visor {
+  border-color: rgba(39, 232, 167, 0.24);
+}
+
+.fractal-canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.fractal-badge {
+  position: absolute;
+  left: 7px;
+  bottom: 6px;
+  font-family: var(--font-mono);
+  font-size: 0.56rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  color: rgba(244, 242, 236, 0.55);
+  background: rgba(8, 10, 14, 0.52);
+  padding: 2px 5px;
+  border-radius: 4px;
+  pointer-events: none;
+  opacity: 0.55;
+  transition: opacity 0.2s ease;
+}
+
+.fractal-expand-hint {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  background: rgba(8, 10, 14, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  color: rgba(244, 242, 236, 0.78);
+  display: grid;
+  place-items: center;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+
+.fractal-visor:hover .fractal-badge,
+.fractal-visor:hover .fractal-expand-hint,
+.fractal-visor:focus-visible .fractal-expand-hint {
+  opacity: 1;
+}
+
+.fractal-fs-hud {
+  display: none;
+}
+
+/* Fullscreen mode (both Native Fullscreen API & iOS/mobile CSS overlay) */
+body.fractal-fs-open {
+  overflow: hidden;
+}
+
+.fractal-visor.is-fullscreen,
+.fractal-visor:fullscreen,
+.fractal-visor:-webkit-full-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  min-height: 0;
+  border-radius: 0;
+  border: 0;
+  background: #050608;
+  box-shadow: none;
+  cursor: zoom-out;
+}
+
+.fractal-visor.is-fullscreen .fractal-badge,
+.fractal-visor.is-fullscreen .fractal-expand-hint,
+.fractal-visor:fullscreen .fractal-badge,
+.fractal-visor:fullscreen .fractal-expand-hint {
+  display: none;
+}
+
+.fractal-visor.is-fullscreen .fractal-fs-hud,
+.fractal-visor:fullscreen .fractal-fs-hud {
+  display: flex;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 18px 22px calc(18px + env(safe-area-inset-bottom, 0px));
+  background: linear-gradient(180deg, transparent 0%, rgba(5, 6, 9, 0.78) 100%);
+  transition: opacity 0.35s ease;
+  pointer-events: none;
+}
+
+.fractal-visor.is-fullscreen.is-hud-hidden .fractal-fs-hud {
+  opacity: 0;
+}
+
+.fractal-fs-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.fractal-fs-title {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fractal-fs-sub {
+  font-family: var(--font-mono);
+  font-size: 0.72rem;
+  letter-spacing: 0.06em;
+  color: var(--accent-mint);
+}
+
+.fractal-fs-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+  pointer-events: auto;
+}
+
+.fractal-fs-tip {
+  font-family: var(--font-mono);
+  font-size: 0.7rem;
+  color: rgba(244, 242, 236, 0.72);
+  background: rgba(12, 14, 19, 0.65);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  padding: 5px 10px;
+  border-radius: 999px;
+}
+
+.fractal-fs-close {
+  width: 38px;
+  height: 38px;
+  border-radius: 12px;
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  background: rgba(15, 18, 24, 0.72);
+  color: var(--text-primary);
+  font-size: 1.35rem;
+  line-height: 1;
+  display: grid;
+  place-items: center;
+  transition: background 0.16s ease, border-color 0.16s ease;
+}
+
+.fractal-fs-close:hover {
+  background: rgba(255, 90, 31, 0.28);
+  border-color: rgba(255, 90, 31, 0.65);
 }
 
 .active-station-head {
@@ -1625,13 +1845,47 @@ button {
 }
 
 /* ==================== RESPONSIVE (MOTO G22 MOBILE-FIRST) ==================== */
-@media (max-width: 960px) {
+@media (max-width: 1020px) {
   .tuner-main-grid {
     grid-template-columns: 1fr;
     gap: 16px;
   }
   .stations-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .station-deck-body {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto;
+    row-gap: 12px;
+  }
+  .station-deck-body .active-station-head {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .station-deck-body .transport-buttons {
+    grid-column: 1;
+    grid-row: 2;
+  }
+  .station-deck-body .volume-control {
+    grid-column: 1;
+    grid-row: 3;
+    justify-self: stretch;
+    align-self: center;
+  }
+  .station-deck-body .fractal-visor:not(.is-fullscreen) {
+    grid-column: 1;
+    grid-row: 4;
+    min-height: 76px;
+    height: 76px;
+  }
+  .fractal-expand-hint {
+    opacity: 0.78;
+  }
+  .fractal-fs-tip {
+    display: none;
   }
 }
 
