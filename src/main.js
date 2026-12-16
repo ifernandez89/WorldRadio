@@ -82,6 +82,7 @@ const el = {
   fractalCanvas: document.getElementById('fractal-canvas'),
   fractalFsTitle: document.getElementById('fractal-fs-title'),
   fractalFsSub: document.getElementById('fractal-fs-sub'),
+  fractalFsNext: document.getElementById('fractal-fs-next'),
   fractalFsClose: document.getElementById('fractal-fs-close'),
   tunerError: document.getElementById('tuner-error'),
   tunerErrorMsg: document.getElementById('tuner-error-msg'),
@@ -131,6 +132,7 @@ const fractalVis = new FractalVisualizer({
   canvas: el.fractalCanvas,
   hudTitle: el.fractalFsTitle,
   hudSub: el.fractalFsSub,
+  btnNextScene: el.fractalFsNext,
   btnClose: el.fractalFsClose,
 });
 

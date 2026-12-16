@@ -1,6 +1,6 @@
 {
   "name": "world-radio",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "private": true,
   "type": "module",
   "description": "Explorador mundial de +45.000 emisoras de radio en vivo por país, género y favoritas",

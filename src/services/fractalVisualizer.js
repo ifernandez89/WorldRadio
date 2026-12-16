@@ -1,7 +1,21 @@
-// HB's Fractal v1.02 (Sonique Fractal.svp) — Modern WebGL / GPU Reimplementation
-// Reconstructs the authentic 2-layer architecture recovered from Fractal.svp:
-//   1) Spinning monochrome polar tunnel with 2x2 diagonal marbled/horizon quadrants & S-curved seams
-//   2) Translucent glowing quadratic Julia set (z = z^2 + c) with 3-phase (0, 2π/3, 4π/3) color cycling
+// WorldRadio Hybrid Visual Engine (WebGL / GPU)
+// Reconstructs & blends 5 curated scenes inspired by recovered classic Sonique (.svp) plugins:
+//   0: Fractal Tunnel      — HB's Fractal v1.02 (polar tunnel + Julia set z = z² + c)
+//   1: Cosmic Whimsical    — CoR's Cosmic Nebulae × WhimsicalZoomer v1.1
+//   2: Solar Ember Fractal — Novembers Fire × HB's Fractal (heat-warped flames + filigree)
+//   3: Wormhole Starwave   — The Rabbit Hole v1.1 × Starwave 1.0
+//   4: Aurora WorldRadio   — Signature WorldRadio fusion (Cosmic rings × Aurora × Julia)
+
+export const VISUAL_SCENES = [
+  { id: 0, name: 'Fractal Tunnel', credit: "HB's Fractal" },
+  { id: 1, name: 'Cosmic Whimsical', credit: 'Cosmic Nebulae × Whimsical Zoomer' },
+  { id: 2, name: 'Solar Ember Fractal', credit: "Novembers Fire × HB's Fractal" },
+  { id: 3, name: 'Wormhole Starwave', credit: 'Rabbit Hole × Starwave' },
+  { id: 4, name: 'Aurora WorldRadio', credit: 'Mezcla WorldRadio' },
+];
+
+const CROSSFADE_SECONDS = 2.8;
+const AUTO_ROTATE_SECONDS = 48.0;
 
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
@@ -11,7 +25,11 @@ void main() {
 `;
 
 const FRAGMENT_SHADER = `
+#ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
+#else
+precision mediump float;
+#endif
 
 uniform vec2 u_res;
 uniform float u_time;
@@ -24,8 +42,10 @@ uniform float u_hue;
 uniform float u_energy;
 uniform float u_bass;
 uniform float u_playing;
+uniform float u_sceneA;
+uniform float u_sceneB;
+uniform float u_blend;
 
-// Lightweight deterministic 2D hash & value noise for the marbled quadrant ridges
 float hash21(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
   p += dot(p, p + 45.32);
@@ -47,19 +67,27 @@ float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
   mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 4; i++) {
     v += a * vnoise(p);
-    p = m * p * 2.05;
+    p = m * p * 2.03;
     a *= 0.5;
   }
   return v;
 }
 
-// Procedural reconstruction of Fractal.svp's embedded 256x256 tileable grayscale texture
+// Authentic 3-phase RGB palette from Fractal.svp (offsets 0, 2π/3, 4π/3)
+vec3 triPalette(float phase) {
+  vec3 c = 0.5 + 0.5 * vec3(
+    sin(phase),
+    sin(phase + 2.0943951),
+    sin(phase + 4.1887902)
+  );
+  return pow(clamp(c, 0.0, 1.0), vec3(0.88));
+}
+
+// Procedural reconstruction of Fractal.svp's embedded 256x256 tileable texture
 float sampleTunnelTile(vec2 uv) {
   vec2 t = fract(uv);
-
-  // S-curved beveled seams separating the 2x2 quadrants
   float waveX = 0.045 * sin(t.y * 6.2831853);
   float waveY = 0.045 * sin(t.x * 6.2831853);
   float sx = fract(t.x + waveX);
@@ -67,88 +95,38 @@ float sampleTunnelTile(vec2 uv) {
 
   float qx = step(0.5, sx);
   float qy = step(0.5, sy);
-  float isLight = abs(qx - qy); // diagonal checkerboard (2 light, 2 dark)
+  float isLight = abs(qx - qy);
 
-  // Distance to quadrant seam for the bright beveled ridges seen in the original tile
   float dx = min(abs(sx - 0.5), min(sx, 1.0 - sx));
   float dy = min(abs(sy - 0.5), min(sy, 1.0 - sy));
-  float seamDist = min(dx, dy);
-  float bevel = exp(-seamDist * 52.0) * 0.68;
+  float bevel = exp(-min(dx, dy) * 52.0) * 0.68;
 
-  // Dark quadrant: fine dark turbulent ridges
   vec2 qUv = fract(vec2(sx, sy) * 2.0);
   float ridges = fbm(qUv * vec2(10.0, 14.0));
   float darkTex = 0.07 + 0.16 * smoothstep(0.32, 0.78, ridges);
 
-  // Light quadrant: misty horizon band with darker central streak (matches embedded_table.png)
   float band = abs(qUv.y - 0.44 - 0.06 * sin(qUv.x * 6.2831853));
   float cloud = fbm(qUv * vec2(4.0, 6.0));
   float horizonDark = exp(-band * 9.0) * (0.55 + 0.35 * cloud);
   float lightTex = clamp(0.76 - horizonDark * 0.65 + (cloud - 0.5) * 0.14, 0.08, 0.85);
 
-  float base = mix(darkTex, lightTex, isLight);
-  return clamp(base + bevel, 0.0, 1.0);
+  return clamp(mix(darkTex, lightTex, isLight) + bevel, 0.0, 1.0);
 }
 
-// Authentic 3-phase RGB palette from Fractal.svp (offsets 0, 2π/3, 4π/3)
-vec3 fractalPalette(float phase) {
-  vec3 c = 0.5 + 0.5 * vec3(
-    sin(phase),
-    sin(phase + 2.0943951),
-    sin(phase + 4.1887902)
-  );
-  // Subtle vibrancy lift while preserving classic cyan -> emerald -> gold -> rose cycle
-  return pow(clamp(c, 0.0, 1.0), vec3(0.88));
-}
-
-void main() {
-  vec2 frag = gl_FragCoord.xy;
-  vec2 uv = (frag - 0.5 * u_res) / min(u_res.x, u_res.y);
-
-  // Subtle aspect expansion so wide visor fills nicely without clipping
-  float aspect = u_res.x / max(u_res.y, 1.0);
-  vec2 p = uv;
-  if (aspect > 1.35) {
-    p *= 1.05;
-  }
-
-  // ==================== LAYER 1: POLAR TUNNEL ====================
-  float r = length(p);
-  float ang = atan(p.y, p.x);
-
-  float tunnelU = (ang + u_tunnelRot) / 6.2831853 + 0.04 * sin(r * 4.0 - u_time * 0.8);
-  float tunnelV = 0.42 / (r + 0.085) + u_tunnelScroll;
-
-  float tileVal = sampleTunnelTile(vec2(tunnelU, tunnelV));
-
-  // Subtle concentric depth rings & dark center abyss (visible in HB's Fractal frames)
-  float rings = 0.92 + 0.08 * sin(22.0 / (r + 0.16) + u_tunnelScroll * 12.56637);
-  float centerFog = smoothstep(0.03, 0.55, r);
-  float edgeVignette = 1.0 - smoothstep(0.65, 1.45, r) * 0.28;
-  float tunnelLum = tileVal * rings * centerFog * edgeVignette * (0.42 + 0.22 * u_playing + 0.14 * u_energy);
-  vec3 bgCol = vec3(tunnelLum * 0.94, tunnelLum * 0.98, tunnelLum * 1.03);
-
-  // ==================== LAYER 2: JULIA SET (z = z^2 + c) ====================
-  float cr = cos(u_rot);
-  float sr = sin(u_rot);
-  mat2 rotMat = mat2(cr, -sr, sr, cr);
-
-  vec2 z = rotMat * p * u_zoom;
-  vec2 c = u_c;
-
+// Reusable smooth quadratic Julia evaluator: returns vec3(normIter, innerCore, trapSpark)
+vec3 evalJulia(vec2 z, vec2 c) {
   float escapeIter = 0.0;
   float escaped = 0.0;
   float minTrap = 1e6;
   float orbitGlow = 0.0;
 
-  const int MAX_ITER = 26;
+  const int MAX_ITER = 24;
   for (int i = 0; i < MAX_ITER; i++) {
     float x2 = z.x * z.x;
     float y2 = z.y * z.y;
     float mag2 = x2 + y2;
 
     if (mag2 > 16.0) {
-      // Smooth continuous iteration count
       float logZn = log(mag2) * 0.5;
       float nu = log(max(logZn / log(2.0), 1e-4)) / log(2.0);
       escapeIter = float(i) + 1.0 - nu;
@@ -158,50 +136,286 @@ void main() {
 
     minTrap = min(minTrap, mag2);
     orbitGlow += exp(-mag2 * 1.45);
-
     z = vec2(x2 - y2 + c.x, 2.0 * z.x * z.y + c.y);
   }
 
   float normIter = escaped > 0.5 ? clamp(escapeIter / float(MAX_ITER), 0.0, 1.0) : 1.0;
-
-  // Classic HB's Fractal translucent multi-shell layering:
-  // Soft outer veil + crisp inner fractal lobes + radiant bright core/island
-  float outerVeil = smoothstep(0.05, 0.34, normIter) * 0.42;
-  float midShell = pow(smoothstep(0.16, 0.78, normIter), 1.35) * 0.72;
   float innerCore = escaped < 0.5
     ? (0.78 + 0.35 * exp(-minTrap * 2.2))
     : pow(normIter, 3.2) * 0.85;
   float trapSpark = clamp(orbitGlow * 0.085, 0.0, 0.65);
 
-  float fractalIntensity = (outerVeil + midShell + innerCore * 0.55 + trapSpark * 0.35);
-  fractalIntensity *= (0.48 + 0.52 * u_playing + 0.35 * u_energy + 0.18 * u_bass);
+  return vec3(normIter, innerCore, trapSpark);
+}
 
-  vec3 baseHue = fractalPalette(u_hue);
-  vec3 highlightHue = mix(baseHue, vec3(1.0, 0.98, 0.9), 0.55);
+// ==================== SCENE 0: FRACTAL TUNNEL (HB's Fractal v1.02) ====================
+vec3 sceneFractalTunnel(vec2 p) {
+  float r = length(p);
+  float ang = atan(p.y, p.x);
 
-  // Color shifts slightly hotter toward the inner fractal filaments & core
-  float coreMix = clamp(innerCore * 0.65 + trapSpark * 0.45, 0.0, 1.0);
-  vec3 fractalCol = mix(baseHue, highlightHue, coreMix * 0.72) * fractalIntensity;
+  float tunnelU = (ang + u_tunnelRot) / 6.2831853 + 0.04 * sin(r * 4.0 - u_time * 0.8);
+  float tunnelV = 0.42 / (r + 0.085) + u_tunnelScroll;
 
-  // Translucent additive-screen composite over the polar tunnel
-  // Keeps the spinning tunnel rays faintly visible through the glowing fractal
+  float tileVal = sampleTunnelTile(vec2(tunnelU, tunnelV));
+  float rings = 0.92 + 0.08 * sin(22.0 / (r + 0.16) + u_tunnelScroll * 12.56637);
+  float centerFog = smoothstep(0.03, 0.55, r);
+  float edgeVignette = 1.0 - smoothstep(0.65, 1.45, r) * 0.28;
+  float tunnelLum = tileVal * rings * centerFog * edgeVignette * (0.42 + 0.22 * u_playing + 0.14 * u_energy);
+  vec3 bgCol = vec3(tunnelLum * 0.94, tunnelLum * 0.98, tunnelLum * 1.03);
+
+  float cr = cos(u_rot);
+  float sr = sin(u_rot);
+  vec2 z = mat2(cr, -sr, sr, cr) * p * u_zoom;
+  vec3 j = evalJulia(z, u_c);
+
+  float outerVeil = smoothstep(0.05, 0.34, j.x) * 0.42;
+  float midShell = pow(smoothstep(0.16, 0.78, j.x), 1.35) * 0.72;
+  float intensity = (outerVeil + midShell + j.y * 0.55 + j.z * 0.35);
+  intensity *= (0.48 + 0.52 * u_playing + 0.35 * u_energy + 0.18 * u_bass);
+
+  vec3 baseHue = triPalette(u_hue);
+  vec3 hiHue = mix(baseHue, vec3(1.0, 0.98, 0.9), 0.55);
+  vec3 fractalCol = mix(baseHue, hiHue, clamp(j.y * 0.65 + j.z * 0.45, 0.0, 1.0) * 0.72) * intensity;
+
   float veilAlpha = clamp(outerVeil * 0.95 + midShell * 0.55, 0.0, 0.78);
-  vec3 col = bgCol * (1.0 - veilAlpha * 0.32) + fractalCol * 0.92;
+  return bgCol * (1.0 - veilAlpha * 0.32) + fractalCol * 0.92;
+}
 
-  // Gentle bloom / soft highlight compression so bright islands glow without harsh clipping
-  col = 1.0 - exp(-col * 1.18);
+// ==================== SCENE 1: COSMIC WHIMSICAL (Cosmic Nebulae x Whimsical Zoomer) ====================
+vec3 sceneCosmicWhimsical(vec2 p) {
+  // Base: Deep cosmic nebula haze
+  float neb = fbm(p * 2.4 + vec2(u_time * 0.08, -u_time * 0.06));
+  float neb2 = fbm(p * 4.2 - vec2(u_time * 0.11, u_time * 0.07));
+  vec3 col = vec3(0.03, 0.035, 0.06)
+           + vec3(0.18, 0.04, 0.16) * smoothstep(0.32, 0.85, neb) * (0.5 + 0.5 * u_playing)
+           + vec3(0.02, 0.12, 0.18) * smoothstep(0.42, 0.88, neb2) * (0.4 + 0.5 * u_energy);
 
-  // Subtle dark chassis frame softening when paused/idle
+  // Layer A (Cosmic Nebulae): Expanding magenta/violet sonic rings drifting in space
+  for (int i = 0; i < 5; i++) {
+    float fi = float(i);
+    float life = fract(u_time * (0.14 + fi * 0.025) + fi * 0.217);
+    vec2 center = vec2(
+      sin(fi * 2.31 + u_time * 0.22) * 0.58,
+      cos(fi * 1.77 - u_time * 0.18) * 0.34
+    );
+    float targetR = 0.04 + life * (0.28 + 0.16 * u_energy);
+    float dRing = abs(length(p - center) - targetR);
+    float fade = sin(life * 3.14159265);
+    float ringGlow = exp(-dRing * 58.0) * fade * (0.55 + 0.65 * u_playing);
+    float ringSoft = exp(-dRing * 16.0) * fade * 0.24;
+    vec3 ringTint = mix(vec3(0.86, 0.18, 0.68), vec3(0.55, 0.22, 0.95), fract(fi * 0.37));
+    col += ringTint * (ringGlow + ringSoft);
+  }
+
+  // Layer B (Cosmic Nebulae): Pair of orbiting cyan wavy floral contours
+  for (int k = 0; k < 2; k++) {
+    float fk = float(k);
+    vec2 orbPos = vec2(cos(u_time * 0.38 + fk * 3.14159) * 0.42, sin(u_time * 0.29 + fk * 3.14159) * 0.22);
+    vec2 q = p - orbPos;
+    float qa = atan(q.y, q.x);
+    float qr = length(q);
+    float waveR = 0.16 + 0.045 * sin(qa * 7.0 + u_time * 2.2 + fk * 2.0)
+                + 0.028 * cos(qa * 4.0 - u_time * 1.7) * (0.5 + u_energy);
+    float contour = exp(-abs(qr - waveR) * 85.0) * (0.45 + 0.55 * u_playing);
+    col += vec3(0.45, 0.95, 0.96) * contour * 0.72;
+  }
+
+  // Layer C (Whimsical Zoomer): Recursive zooming dotted cyan/mint/cobalt harmonic ribbons
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float depth = fract(u_tunnelScroll * 0.42 + fi * 0.25);
+    float sc = mix(0.45, 2.35, depth);
+    float ang = (depth - 0.5) * 1.35 * sin(u_time * 0.28 + fi) + u_rot * 0.25;
+    float ca = cos(ang);
+    float sa = sin(ang);
+    vec2 rp = mat2(ca, -sa, sa, ca) * (p * sc);
+
+    float waveY = 0.24 * sin(rp.x * 5.2 + u_time * 2.1 + fi * 1.7)
+                + 0.13 * cos(rp.x * 11.5 - u_time * 3.0 + fi) * (0.45 + 0.8 * u_energy);
+    float dy = abs(rp.y - waveY);
+
+    // Classic Whimsical Zoomer dotted pearl ribbon texture
+    float beads = 0.45 + 0.55 * pow(max(0.0, 0.5 + 0.5 * cos(rp.x * 38.0 + u_time * 4.0)), 2.5);
+    float env = sin(depth * 3.14159265) * exp(-abs(rp.x) * 0.65);
+    float ribbon = exp(-dy * 42.0) * beads * env * (0.62 + 0.68 * u_playing + 0.35 * u_bass);
+    float halo = exp(-dy * 11.0) * env * 0.22;
+
+    vec3 ribCol = mix(
+      vec3(0.15, 0.91, 0.65), // WorldRadio mint
+      vec3(0.08, 0.68, 1.0),  // Whimsical electric cyan-blue
+      0.5 + 0.5 * sin(rp.x * 3.0 + u_time + fi)
+    );
+    col += ribCol * (ribbon * 1.15 + halo);
+  }
+
+  return col;
+}
+
+// ==================== SCENE 2: SOLAR EMBER FRACTAL (Novembers Fire x HB's Fractal) ====================
+vec3 sceneSolarEmber(vec2 p) {
+  // Normalize vertical fire coordinate (0 at bottom, 1 at top)
+  float fy = clamp(p.y + 0.52, 0.0, 1.25);
+
+  // Rising turbulent fire plasma (Novembers Fire)
+  vec2 flow = vec2(p.x * 2.6, fy * 2.2 - u_time * (0.95 + 0.75 * u_playing));
+  float n1 = fbm(flow);
+  float n2 = fbm(flow * 2.1 + vec2(n1 * 1.4, -u_time * 0.6));
+  float flameShape = (1.15 - fy * 1.08) + (n1 * 0.62 + n2 * 0.45 - 0.52) * (0.85 + 0.45 * u_energy + 0.3 * u_bass);
+  float heat = clamp(flameShape, 0.0, 1.35);
+
+  // Rich ember palette harmonizing with WorldRadio signal orange (#ff5a1f)
+  vec3 fireCol = vec3(0.04, 0.015, 0.012);
+  fireCol = mix(fireCol, vec3(0.55, 0.05, 0.02), smoothstep(0.05, 0.36, heat));
+  fireCol = mix(fireCol, vec3(1.0, 0.35, 0.08), smoothstep(0.32, 0.72, heat));
+  fireCol = mix(fireCol, vec3(1.0, 0.78, 0.22), smoothstep(0.68, 1.05, heat));
+  fireCol = mix(fireCol, vec3(1.0, 0.96, 0.78), smoothstep(1.0, 1.32, heat));
+
+  // Hybrid layer: Heat-warped Julia fractal filigree suspended inside the flames
+  vec2 warp = vec2(n1 - 0.5, n2 - 0.5) * (0.22 + 0.14 * u_energy);
+  float cr = cos(u_rot * 0.65);
+  float sr = sin(u_rot * 0.65);
+  vec2 z = mat2(cr, -sr, sr, cr) * (p + warp) * (u_zoom * 0.92);
+  vec3 j = evalJulia(z, u_c * 0.94);
+
+  float filigree = (pow(smoothstep(0.18, 0.85, j.x), 1.6) * 0.75 + j.z * 0.42)
+                 * (0.38 + 0.62 * u_playing + 0.35 * u_bass);
+  vec3 goldTint = mix(vec3(1.0, 0.46, 0.14), vec3(1.0, 0.88, 0.45), clamp(j.y, 0.0, 1.0));
+
+  // Subtle floating glowing embers rising
+  vec2 emberUv = vec2(p.x * 9.0 + sin(fy * 5.0 + u_time) * 0.4, fy * 9.0 - u_time * 2.2);
+  vec2 ei = floor(emberUv);
+  vec2 ef = fract(emberUv) - 0.5;
+  float sparkSeed = hash21(ei);
+  float spark = step(0.86, sparkSeed) * exp(-dot(ef, ef) * 28.0) * (1.0 - fy * 0.75) * (0.4 + 0.8 * u_playing);
+
+  return fireCol * (0.72 + 0.32 * u_playing) + goldTint * filigree * 0.78 + vec3(1.0, 0.72, 0.3) * spark;
+}
+
+// ==================== SCENE 3: WORMHOLE STARWAVE (Rabbit Hole x Starwave 1.0) ====================
+vec3 sceneWormholeStarwave(vec2 p) {
+  // Swaying wormhole vanishing point (The Rabbit Hole)
+  vec2 vanish = vec2(sin(u_time * 0.48) * 0.16, cos(u_time * 0.36) * 0.11);
+  vec2 q = p - vanish;
+  float r = length(q);
+  float ang = atan(q.y, q.x);
+
+  float depth = 0.55 / (r + 0.075) + u_tunnelScroll * 2.1;
+  float twistAng = ang + 0.22 * sin(depth * 0.35 - u_time * 0.7) + u_tunnelRot * 0.6;
+
+  // Crisp wireframe latitude rings & longitude ribs
+  float lat = abs(fract(depth * 0.85) - 0.5);
+  float lon = abs(fract(twistAng * 14.0 / 6.2831853) - 0.5);
+  float wireLat = smoothstep(0.055, 0.008, lat);
+  float wireLon = smoothstep(0.055, 0.008, lon);
+  float wire = max(wireLat, wireLon * 0.85);
+
+  float fog = smoothstep(0.03, 0.44, r) * (1.0 - smoothstep(0.7, 1.5, r) * 0.25);
+  vec3 holeTint = mix(vec3(0.32, 0.55, 0.95), vec3(0.72, 0.45, 0.98), 0.5 + 0.5 * sin(depth * 0.5 + u_hue));
+  vec3 col = vec3(0.02, 0.022, 0.04) + holeTint * wire * fog * (0.48 + 0.45 * u_playing + 0.28 * u_energy);
+
+  // Foreground (Starwave 1.0): Orbiting violet-white starburst waveform comets with trails
+  for (int i = 0; i < 4; i++) {
+    float fi = float(i);
+    float isCenter = step(fi, 0.5);
+    float orbitT = u_time * (0.72 + fi * 0.14) + fi * 2.09439;
+    float orbitR = mix(0.36 + 0.12 * sin(u_time * 0.6 + fi), 0.04, isCenter);
+    vec2 starPos = vanish * 0.4 + vec2(cos(orbitT), sin(orbitT * 1.15)) * orbitR * vec2(1.25, 0.82);
+
+    // Comet velocity direction for soft motion-blur wake
+    vec2 velDir = normalize(vec2(-sin(orbitT) * 1.25, cos(orbitT * 1.15) * 0.94) + vec2(0.001));
+    vec2 d = p - starPos;
+    float dr = length(d);
+    float da = atan(d.y, d.x);
+
+    // Jagged harmonic starburst perimeter (iconic Starwave look)
+    float petals = 0.048 + 0.022 * u_bass + 0.016 * sin(da * 9.0 + u_time * 5.0 + fi)
+                 + 0.01 * cos(da * 15.0 - u_time * 7.0);
+    float rim = exp(-abs(dr - petals) * 95.0);
+    float core = exp(-dr * 28.0) * 0.95;
+    float aura = exp(-dr * 9.5) * 0.38;
+
+    // Trailing plasma tail behind orbiting comets
+    float along = dot(d, -velDir);
+    float perp = length(d + velDir * max(0.0, along));
+    float tail = (1.0 - isCenter) * smoothstep(0.0, 0.04, along) * exp(-along * 5.5) * exp(-perp * 18.0) * 0.52;
+
+    vec3 starTint = mix(vec3(0.84, 0.62, 1.0), vec3(1.0, 0.94, 1.0), clamp(rim + core, 0.0, 1.0));
+    col += starTint * (rim * 1.1 + core * 0.8 + aura + tail) * (0.52 + 0.62 * u_playing + 0.25 * u_bass);
+  }
+
+  return col;
+}
+
+// ==================== SCENE 4: AURORA WORLDRADIO (Signature Multi-Effect Blend) ====================
+vec3 sceneAuroraWorldRadio(vec2 p) {
+  // Flowing bi-color aurora curtains using WorldRadio's signature Signal Orange & Mint Teal
+  vec2 ap = vec2(p.x * 1.9, p.y * 1.4);
+  float w1 = fbm(ap + vec2(u_time * 0.16, -u_time * 0.12));
+  float w2 = fbm(ap * 1.8 - vec2(w1 * 1.3, u_time * 0.18));
+
+  float curtainA = exp(-abs(p.y - 0.16 * sin(p.x * 3.2 + u_time * 0.7) - (w1 - 0.5) * 0.55) * 4.2);
+  float curtainB = exp(-abs(p.y + 0.14 * cos(p.x * 2.8 - u_time * 0.6) - (w2 - 0.5) * 0.55) * 4.5);
+
+  vec3 mint = vec3(0.15, 0.91, 0.65);   // #27e8a7
+  vec3 signal = vec3(1.0, 0.35, 0.12);  // #ff5a1f
+  vec3 deep = vec3(0.03, 0.04, 0.07);
+
+  vec3 col = deep
+           + mint * curtainA * (0.48 + 0.45 * u_playing + 0.25 * u_energy)
+           + signal * curtainB * (0.42 + 0.48 * u_playing + 0.32 * u_bass);
+
+  // Subtle concentric Cosmic Nebulae sonic pulse waves from center
+  float r = length(p);
+  float pulseWave = fract(r * 3.6 - u_tunnelScroll * 0.95);
+  float ring = exp(-abs(pulseWave - 0.5) * 36.0) * smoothstep(0.05, 0.28, r) * (1.0 - smoothstep(0.55, 1.25, r));
+  col += mix(mint, signal, 0.5 + 0.5 * sin(r * 5.0 - u_time)) * ring * (0.35 + 0.55 * u_bass);
+
+  // Delicate translucent Julia fractal interference shimmer overlaid
+  float cr = cos(u_rot * 0.55);
+  float sr = sin(u_rot * 0.55);
+  vec2 z = mat2(cr, -sr, sr, cr) * (p + vec2(w1 - 0.5, w2 - 0.5) * 0.15) * (u_zoom * 0.96);
+  vec3 j = evalJulia(z, u_c);
+  float veil = (pow(smoothstep(0.15, 0.82, j.x), 1.45) * 0.52 + j.z * 0.32) * (0.42 + 0.58 * u_playing);
+  vec3 fracTint = mix(mint, mix(signal, vec3(1.0, 0.94, 0.82), 0.45), 0.5 + 0.5 * sin(u_hue + j.x * 3.0));
+  col += fracTint * veil * 0.82;
+
+  return col;
+}
+
+vec3 renderScene(float id, vec2 p) {
+  if (id < 0.5) return sceneFractalTunnel(p);
+  if (id < 1.5) return sceneCosmicWhimsical(p);
+  if (id < 2.5) return sceneSolarEmber(p);
+  if (id < 3.5) return sceneWormholeStarwave(p);
+  return sceneAuroraWorldRadio(p);
+}
+
+void main() {
+  vec2 uv = (gl_FragCoord.xy - 0.5 * u_res) / min(u_res.x, u_res.y);
+  float aspect = u_res.x / max(u_res.y, 1.0);
+  vec2 p = aspect > 1.35 ? uv * 1.04 : uv;
+
+  vec3 col;
+  if (u_blend <= 0.001) {
+    col = renderScene(u_sceneA, p);
+  } else if (u_blend >= 0.999) {
+    col = renderScene(u_sceneB, p);
+  } else {
+    float t = u_blend * u_blend * (3.0 - 2.0 * u_blend);
+    col = mix(renderScene(u_sceneA, p), renderScene(u_sceneB, p), t);
+  }
+
+  // Filmic soft highlight roll-off + gentle atmospheric dimming while paused
+  col = 1.0 - exp(-max(col, vec3(0.0)) * 1.18);
   col *= (0.72 + 0.28 * u_playing);
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
 
-// Derive a consistent musical tempo & energy profile from the tuned station
 function computeStationProfile(station) {
   if (!station) {
-    return { seed: 0.37, bpm: 108, energy: 0.55, hueOffset: 0.0 };
+    return { seed: 0.37, bpm: 108, energy: 0.55, hueOffset: 0.0, preferredScene: 0 };
   }
   const str = `${station.stationuuid || ''}|${station.name || ''}`;
   let hash = 2166136261;
@@ -209,7 +423,8 @@ function computeStationProfile(station) {
     hash ^= str.charCodeAt(i);
     hash = Math.imul(hash, 16777619);
   }
-  const seed = ((hash >>> 0) % 10000) / 10000;
+  const uHash = hash >>> 0;
+  const seed = (uHash % 10000) / 10000;
   const tags = String(station.tags || '').toLowerCase();
 
   let bpm = 112;
@@ -242,6 +457,7 @@ function computeStationProfile(station) {
     bpm: bpm + (seed - 0.5) * 10,
     energy,
     hueOffset: seed * Math.PI * 2,
+    preferredScene: uHash % VISUAL_SCENES.length,
   };
 }
 
@@ -251,7 +467,7 @@ export class FractalVisualizer {
     canvas,
     hudTitle,
     hudSub,
-    hintEl,
+    btnNextScene,
     btnClose,
     onFullscreenChange,
   } = {}) {
@@ -259,7 +475,7 @@ export class FractalVisualizer {
     this.canvas = canvas;
     this.hudTitle = hudTitle || null;
     this.hudSub = hudSub || null;
-    this.hintEl = hintEl || null;
+    this.btnNextScene = btnNextScene || null;
     this.btnClose = btnClose || null;
     this.onFullscreenChange = onFullscreenChange || (() => {});
 
@@ -275,12 +491,20 @@ export class FractalVisualizer {
     this._rot = 0;
     this._tunnelRot = 0;
     this._tunnelScroll = 0;
-    this._hue = 0.85; // Start in classic HB's Fractal cyan/teal range
+    this._hue = 0.85;
+    this._renderHue = 0.85;
     this._smoothPlay = 0;
     this._smoothEnergy = 0.18;
     this._smoothBass = 0;
     this._cx = -0.52;
     this._cy = 0.52;
+
+    // Multi-effect crossfade state
+    this._sceneA = 0;
+    this._sceneB = 0;
+    this._blend = 0;
+    this._transitioning = false;
+    this._sceneAge = 0;
 
     this._status = 'idle';
     this._volume = 0.85;
@@ -289,6 +513,7 @@ export class FractalVisualizer {
     this._profile = computeStationProfile(null);
 
     this._isFullscreen = false;
+    this._nativeFullscreenActive = false;
     this._lastToggleTs = 0;
     this._isVisible = true;
     this._hudHideTimer = null;
@@ -302,6 +527,7 @@ export class FractalVisualizer {
     this._initRenderer();
     this._bindInteractions();
     this._resize();
+    this._updateHudText();
     this._startLoop();
   }
 
@@ -316,8 +542,7 @@ export class FractalVisualizer {
           stencil: false,
           powerPreference: 'default',
           preserveDrawingBuffer: false,
-        }) ||
-        this.canvas.getContext('experimental-webgl');
+        }) || this.canvas.getContext('experimental-webgl');
 
       if (gl) {
         const vs = this._compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
@@ -357,6 +582,9 @@ export class FractalVisualizer {
           energy: gl.getUniformLocation(prog, 'u_energy'),
           bass: gl.getUniformLocation(prog, 'u_bass'),
           playing: gl.getUniformLocation(prog, 'u_playing'),
+          sceneA: gl.getUniformLocation(prog, 'u_sceneA'),
+          sceneB: gl.getUniformLocation(prog, 'u_sceneB'),
+          blend: gl.getUniformLocation(prog, 'u_blend'),
         };
         this.useWebGL = true;
         return;
@@ -384,18 +612,16 @@ export class FractalVisualizer {
   _bindInteractions() {
     if (!this.container) return;
 
-    // Desktop double-click to toggle fullscreen
     this.container.addEventListener('dblclick', (e) => {
-      if (e.target.closest?.('.fractal-fs-close')) return;
+      if (e.target.closest?.('.fractal-fs-actions')) return;
       e.preventDefault();
       this.toggleFullscreen();
     });
 
-    // Reliable mobile double-tap (avoids browser zoom & works on iOS/Android)
     this.container.addEventListener(
       'touchend',
       (e) => {
-        if (e.target.closest?.('.fractal-fs-close')) return;
+        if (e.target.closest?.('.fractal-fs-actions')) return;
         if (e.changedTouches.length !== 1) return;
         const touch = e.changedTouches[0];
         const now = performance.now();
@@ -418,12 +644,19 @@ export class FractalVisualizer {
       { passive: false }
     );
 
-    // Reveal floating fullscreen HUD briefly on pointer move
     this.container.addEventListener('mousemove', () => {
       if (this._isFullscreen) {
         this._revealFsHud();
       }
     });
+
+    if (this.btnNextScene) {
+      this.btnNextScene.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.nextScene(1);
+        if (this._isFullscreen) this._revealFsHud();
+      });
+    }
 
     if (this.btnClose) {
       this.btnClose.addEventListener('click', (e) => {
@@ -432,7 +665,6 @@ export class FractalVisualizer {
       });
     }
 
-    // Keep state synced when native browser fullscreen exits via Escape or OS gesture
     const onFsChange = () => {
       const fsEl = document.fullscreenElement || document.webkitFullscreenElement;
       if (!fsEl && this._isFullscreen && this._nativeFullscreenActive) {
@@ -444,15 +676,22 @@ export class FractalVisualizer {
     document.addEventListener('fullscreenchange', onFsChange);
     document.addEventListener('webkitfullscreenchange', onFsChange);
 
-    // Escape key fallback (especially when in CSS overlay fullscreen without native API)
     window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape' && this._isFullscreen) {
+      if (!this._isFullscreen) return;
+      if (e.key === 'Escape') {
         e.preventDefault();
         this.exitFullscreen();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.nextScene(1);
+        this._revealFsHud();
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.nextScene(-1);
+        this._revealFsHud();
       }
     });
 
-    // Pause animation when browser tab is hidden to save battery
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) {
         this._stopLoop();
@@ -504,14 +743,52 @@ export class FractalVisualizer {
     }
   }
 
+  getActiveScene() {
+    const idx = this._transitioning ? this._sceneB : this._sceneA;
+    return VISUAL_SCENES[idx] || VISUAL_SCENES[0];
+  }
+
+  transitionToScene(targetIdx) {
+    const count = VISUAL_SCENES.length;
+    const next = ((targetIdx % count) + count) % count;
+    const currentVisible = this._transitioning ? this._sceneB : this._sceneA;
+    if (next === currentVisible) return;
+
+    // If mid-transition, snap outgoing slot cleanly to whichever side is dominant
+    if (this._transitioning && this._blend >= 0.5) {
+      this._sceneA = this._sceneB;
+    }
+    this._sceneB = next;
+    this._blend = 0;
+    this._transitioning = true;
+    this._sceneAge = 0;
+    this._updateHudText();
+  }
+
+  nextScene(step = 1) {
+    const current = this._transitioning ? this._sceneB : this._sceneA;
+    this.transitionToScene(current + step);
+  }
+
   setPlaybackState({ status, station, volume, muted } = {}) {
     if (status) this._status = status;
     if (typeof volume === 'number') this._volume = volume;
     if (typeof muted === 'boolean') this._muted = muted;
 
-    if (station && station.stationuuid !== this._station?.stationuuid) {
+    const prevUuid = this._station?.stationuuid || null;
+    const nextUuid = station?.stationuuid || null;
+
+    if (station && nextUuid !== prevUuid) {
       this._station = station;
       this._profile = computeStationProfile(station);
+
+      // Smoothly crossfade to a different visual blend whenever the station changes
+      const current = this._transitioning ? this._sceneB : this._sceneA;
+      let target = this._profile.preferredScene;
+      if (target === current) {
+        target = (current + 1) % VISUAL_SCENES.length;
+      }
+      this.transitionToScene(target);
     } else if (!station) {
       this._station = null;
     }
@@ -519,18 +796,24 @@ export class FractalVisualizer {
     if (this.container) {
       this.container.dataset.status = this._status;
     }
+    this._updateHudText();
+  }
 
+  _updateHudText() {
+    const scene = this.getActiveScene();
     if (this.hudTitle) {
-      this.hudTitle.textContent = this._station?.name || 'WorldRadio · HB\'s Fractal';
+      this.hudTitle.textContent = this._station?.name || 'WorldRadio';
     }
     if (this.hudSub) {
-      const subParts = [];
-      if (this._status === 'playing') subParts.push('EN VIVO');
-      else if (this._status === 'loading') subParts.push('SINTONIZANDO...');
-      else if (this._status === 'paused') subParts.push('EN PAUSA');
-      else subParts.push('EN ESPERA');
-      subParts.push("HB's Fractal");
-      this.hudSub.textContent = subParts.join(' · ');
+      const statusText =
+        this._status === 'playing'
+          ? 'EN VIVO'
+          : this._status === 'loading'
+            ? 'SINTONIZANDO...'
+            : this._status === 'paused'
+              ? 'EN PAUSA'
+              : 'EN ESPERA';
+      this.hudSub.textContent = `${statusText} · ${scene.name}`;
     }
   }
 
@@ -564,7 +847,6 @@ export class FractalVisualizer {
         await req.call(this.container);
         this._nativeFullscreenActive = true;
       } catch {
-        // iOS Safari or blocked native fullscreen: CSS full-viewport overlay stays active seamlessly
         this._nativeFullscreenActive = false;
       }
     }
@@ -616,7 +898,7 @@ export class FractalVisualizer {
       if (this._isFullscreen) {
         this.container?.classList.add('is-hud-hidden');
       }
-    }, 2800);
+    }, 3000);
   }
 
   _startLoop() {
@@ -648,15 +930,28 @@ export class FractalVisualizer {
     const volScale = this._muted ? 0.25 : 0.35 + 0.65 * this._volume;
     const playTarget = isPlaying ? 1.0 : isLoading ? 0.45 : 0.0;
 
-    // Exponential smoothing (~0.94/frame decay like HB's Fractal)
+    // Advance crossfade smoothly over 2.8 seconds
+    if (this._transitioning) {
+      this._blend += dt / CROSSFADE_SECONDS;
+      if (this._blend >= 1.0) {
+        this._sceneA = this._sceneB;
+        this._blend = 0;
+        this._transitioning = false;
+      }
+    } else if (isPlaying) {
+      // Gently cycle to the next visual blend during long continuous radio playback
+      this._sceneAge += dt;
+      if (this._sceneAge >= AUTO_ROTATE_SECONDS) {
+        this.nextScene(1);
+      }
+    }
+
     const decay = 1 - Math.pow(0.06, dt * 2.5);
     this._smoothPlay += (playTarget - this._smoothPlay) * decay;
 
-    // Advance simulation clock faster when playing
     const speed = 0.28 + 0.72 * this._smoothPlay;
     this._simTime += dt * speed;
 
-    // Synthesize a rich musical beat/energy envelope shaped by station tempo & genre
     const { bpm, energy: genreEnergy, seed, hueOffset } = this._profile;
     const beatPhase = (this._simTime * bpm) / 60.0;
     const kick = Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 6.0);
@@ -674,25 +969,18 @@ export class FractalVisualizer {
     this._smoothBass += (targetBass - this._smoothBass) * (1 - Math.pow(0.02, dt * 4));
     this._smoothEnergy += (targetEnergy - this._smoothEnergy) * (1 - Math.pow(0.08, dt * 3));
 
-    // Tunnel & fractal rotations (gentle hypnotic drift when idle, dynamic when playing)
     this._tunnelRot += dt * (0.14 + 0.32 * this._smoothEnergy) * Math.sin(this._simTime * 0.13 + 0.8);
     this._tunnelScroll += dt * (0.12 + 0.42 * this._smoothPlay + 0.26 * this._smoothBass);
     this._rot += dt * (0.18 + 0.46 * this._smoothEnergy);
 
-    // Classic 3-phase color cycling (~20-30s full rainbow loop, accelerated slightly by energy)
     this._hue = (this._hue + dt * (0.16 + 0.14 * this._smoothEnergy)) % (Math.PI * 2);
-    const activeHue = this._hue + hueOffset * 0.15;
-    this._renderHue = activeHue;
+    this._renderHue = this._hue + hueOffset * 0.15;
 
-    // Julia constant c(t) orbit:
-    // Periodically dips toward the connected golden island regime (|c| ~ 0.38..0.58)
-    // and blooms outward into twin luminous spiral lobes (|c| ~ 0.72..0.98) on energetic phrases!
     const orbitAngle = this._simTime * 0.34 + seed * 6.283;
     const radiusBase = 0.44 + 0.44 * phraseLull;
     const radiusAudio = 0.14 * this._smoothEnergy + 0.08 * this._smoothBass;
     const cRadius = Math.min(1.02, radiusBase + radiusAudio * this._smoothPlay);
 
-    // Slight Lissajous modulation keeps the Julia shapes endlessly varied and organic
     const targetCx = cRadius * Math.cos(orbitAngle) - 0.18 * Math.sin(orbitAngle * 0.5);
     const targetCy = cRadius * Math.sin(orbitAngle) + 0.12 * Math.cos(orbitAngle * 0.7);
     this._cx += (targetCx - this._cx) * Math.min(1, dt * 3.5);
@@ -712,15 +1000,17 @@ export class FractalVisualizer {
       gl.uniform1f(u.tunnelScroll, this._tunnelScroll);
       gl.uniform2f(u.c, this._cx, this._cy);
       gl.uniform1f(u.zoom, zoom);
-      gl.uniform1f(u.hue, this._renderHue ?? this._hue);
+      gl.uniform1f(u.hue, this._renderHue);
       gl.uniform1f(u.energy, this._smoothEnergy);
       gl.uniform1f(u.bass, this._smoothBass);
       gl.uniform1f(u.playing, this._smoothPlay);
+      gl.uniform1f(u.sceneA, this._sceneA);
+      gl.uniform1f(u.sceneB, this._sceneB);
+      gl.uniform1f(u.blend, this._transitioning ? this._blend : 0.0);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
       return;
     }
 
-    // Lightweight Canvas 2D fallback (if WebGL is unavailable)
     if (this.ctx2d) {
       const ctx = this.ctx2d;
       const w = this.canvas.width;
@@ -732,10 +1022,10 @@ export class FractalVisualizer {
       ctx.fillStyle = '#090b10';
       ctx.fillRect(0, 0, w, h);
 
-      const hueDeg = (((this._renderHue ?? this._hue) * 180) / Math.PI) % 360;
+      const hueDeg = ((this._renderHue * 180) / Math.PI + this._sceneA * 65) % 360;
       const grad = ctx.createRadialGradient(cx, cy, 4, cx, cy, maxR * 0.85);
       grad.addColorStop(0, `hsla(${hueDeg}, 90%, 62%, ${0.28 + 0.45 * this._smoothPlay})`);
-      grad.addColorStop(0.55, `hsla(${(hueDeg + 40) % 360}, 80%, 40%, ${0.15 + 0.25 * this._smoothEnergy})`);
+      grad.addColorStop(0.55, `hsla(${(hueDeg + 48) % 360}, 80%, 40%, ${0.15 + 0.25 * this._smoothEnergy})`);
       grad.addColorStop(1, 'rgba(9, 11, 16, 0)');
       ctx.fillStyle = grad;
       ctx.fillRect(0, 0, w, h);

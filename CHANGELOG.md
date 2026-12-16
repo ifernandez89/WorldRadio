@@ -2,6 +2,22 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.2.0] - 2026-12-16
+
+### Añadido
+- **Motor visual híbrido de 5 escenas en WebGL (GPU)** con transiciones suaves (*crossfade* de 2.8 s) inspiradas en clásicos `.svp` de Sonique recuperados y mezclados para WorldRadio:
+  - **Fractal Tunnel**: túnel polar giratorio + fractal de Julia (`HB's Fractal v1.02`).
+  - **Cosmic Whimsical**: anillos cósmicos y nebulosa de *CoR's Cosmic Nebulae* fusionados con cintas armónicas punteadas con zoom recursivo de *WhimsicalZoomer v1.1*.
+  - **Solar Ember Fractal**: llamas turbulentas y brasas de *Novembers Fire* (en la paleta naranja señal de WorldRadio) con filigrana fractal deformada por calor.
+  - **Wormhole Starwave**: túnel 3D wireframe de *The Rabbit Hole v1.1* atravesado por cometas estelares pulsantes de *Starwave 1.0*.
+  - **Aurora WorldRadio**: mezcla firma con cortinas de aurora en naranja señal y verde menta, ondas sónicas concéntricas y velo fractal translúcido.
+- **Rotación automática inteligente**: realiza *crossfade* suave al cambiar de emisora y cada 48 segundos durante la reproducción continua.
+- **Selector discreto de efecto en pantalla completa**: botón «Efecto» y atajos de teclado `←` / `→` dentro del HUD auto-ocultable en modo pantalla completa.
+
+### Cambiado
+- Eliminada la etiqueta de texto «FRACTAL» de la esquina inferior del visor compacto para mantener una estética limpia y sin ruido visual.
+- Actualizada la versión de caché del Service Worker (`worldradio-shell-v4`).
+
 ## [1.1.0] - 2026-12-16
 
 ### Añadido

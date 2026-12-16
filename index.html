@@ -187,18 +187,17 @@
                   </button>
                 </div>
 
-                <!-- Subtle Fractal Visualizer (recovered from Sonique Fractal.svp) -->
+                <!-- Subtle Multi-Effect WebGL Visualizer (Sonique classics & custom blends) -->
                 <div
                   class="fractal-visor"
                   id="fractal-visor"
                   role="button"
                   tabindex="0"
-                  aria-label="Visualizador Fractal — doble click o doble toque para pantalla completa"
+                  aria-label="Visualizador — doble click o doble toque para pantalla completa"
                   aria-expanded="false"
                   title="Doble click para pantalla completa (ESC para salir)"
                 >
                   <canvas class="fractal-canvas" id="fractal-canvas"></canvas>
-                  <span class="fractal-badge" aria-hidden="true">FRACTAL</span>
                   <span class="fractal-expand-hint" aria-hidden="true">
                     <svg viewBox="0 0 24 24" width="11" height="11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
                       <polyline points="15 3 21 3 21 9"></polyline>
@@ -209,11 +208,23 @@
                   </span>
                   <div class="fractal-fs-hud" aria-hidden="true">
                     <div class="fractal-fs-meta">
-                      <strong class="fractal-fs-title" id="fractal-fs-title">WorldRadio · HB's Fractal</strong>
-                      <span class="fractal-fs-sub" id="fractal-fs-sub">EN ESPERA · HB's Fractal</span>
+                      <strong class="fractal-fs-title" id="fractal-fs-title">WorldRadio</strong>
+                      <span class="fractal-fs-sub" id="fractal-fs-sub">EN ESPERA · Fractal Tunnel</span>
                     </div>
                     <div class="fractal-fs-actions">
-                      <span class="fractal-fs-tip">Doble click / doble toque o ESC para salir</span>
+                      <span class="fractal-fs-tip">←/→ efecto · Doble click o ESC para salir</span>
+                      <button
+                        type="button"
+                        class="fractal-fs-next"
+                        id="fractal-fs-next"
+                        title="Cambiar efecto visual"
+                        aria-label="Cambiar efecto visual"
+                      >
+                        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                          <path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"></path>
+                        </svg>
+                        <span>Efecto</span>
+                      </button>
                       <button
                         type="button"
                         class="fractal-fs-close"
