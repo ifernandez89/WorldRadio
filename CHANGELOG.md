@@ -2,6 +2,18 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.4.0] - 2026-12-16
+
+### Añadido
+- **Sonido** junto al volumen. En Local podés elegir Original, Más graves, Voces claras, Más brillante, Sonido cálido o Personalizado. Los ajustes se guardan en el dispositivo y se pueden restaurar con un toque.
+- **Volumen uniforme** opcional. Reduce el nivel de las canciones más fuertes al finalizar el análisis. Los ajustes de tono reservan margen para reducir el riesgo de distorsión.
+- **Onda en la barra de reproducción** para encontrar pasajes fuertes o tranquilos. Por consumo de memoria, la onda y el volumen uniforme se calculan en archivos compatibles de hasta 10 minutos y 24 MiB. El resto conserva la barra clásica.
+- **Cascada de colores**, sexta escena WebGL. En Sonido hay una guía para leerla y un control de movimiento.
+
+### Mejorado
+- El visualizador distingue mejor graves, medios y agudos según la frecuencia de muestreo y destaca los golpes de bajo.
+- En navegadores y emisoras compatibles, las animaciones siguen el audio de la radio. Si la emisora rechaza el acceso, el reproductor reintenta la conexión normal y usa animaciones simuladas. Los perfiles de sonido se aplican solo a archivos locales.
+
 ## [1.3.0] - 2026-12-16
 
 ### Añadido

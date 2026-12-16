@@ -1,3 +1,4 @@
+import { createMeter, createSound, inspectTrack } from './sound.js';
 import { reportStationClick } from './radioApi.js';
 import { getCountryLabel } from '../data/presets.js';
 
@@ -16,7 +17,7 @@ export function isNativeCapacitorApp() {
 export class RadioAudioEngine {
   constructor({ onStateChange, onError, onTimerTick, onTimeUpdate, onTrackEnded } = {}) {
     // 1) Dedicated element for online radio streams
-    // IMPORTANT: Do NOT set audio.crossOrigin = 'anonymous' so non-CORS Icecast/Shoutcast streams still play on mobile & desktop!
+    // Keep native playback available if the station rejects anonymous CORS requests.
     this.audio = document.createElement('audio');
     this.audio.id = 'worldradio-audio';
     this.audio.preload = 'none';
@@ -42,12 +43,8 @@ export class RadioAudioEngine {
     this.audio.volume = this.volume;
     this.localAudio.volume = this.volume;
 
-    // Web Audio API FFT analyzer (exclusively bound to localAudio)
-    this._audioCtx = null;
-    this._analyser = null;
-    this._localSource = null;
-    this._freqData = null;
-
+    this.settings = { gains: [0, 0, 0], pan: 0, uniform: false };
+    this.trackLevel = 1;
     this.onStateChange = onStateChange || (() => {});
     this.onError = onError || (() => {});
     this.onTimerTick = onTimerTick || (() => {});
@@ -67,6 +64,7 @@ export class RadioAudioEngine {
     this.audio.addEventListener('playing', () => {
       if (this.mode !== 'radio') return;
       this._clearWatchdog();
+      this._captureRadio();
       this._setStatus('playing');
       this._updateMediaSessionState('playing');
     });
@@ -79,7 +77,7 @@ export class RadioAudioEngine {
     });
 
     this.audio.addEventListener('pause', () => {
-      if (this.mode !== 'radio') return;
+      if (this.mode !== 'radio' || !this.audio.paused || !this.audio.currentSrc || this._tryingCors) return;
       this._clearWatchdog();
       if (this.status !== 'idle' && this.status !== 'error') {
         this._setStatus('paused');
@@ -89,8 +87,8 @@ export class RadioAudioEngine {
 
     this.audio.addEventListener('error', () => {
       if (this.mode !== 'radio') return;
+      if (!this.currentStation || this._tryingCors || !this.audio.error) return;
       this._clearWatchdog();
-      if (!this.currentStation) return;
       this._handleStreamFailure('No se pudo conectar con esta emisora. Puede estar caída o bloqueada por CORS/HTTPS.');
     });
   }
@@ -122,6 +120,7 @@ export class RadioAudioEngine {
       const dur = this.localAudio.duration;
       if (Number.isFinite(dur) && dur > 0) {
         this.currentLocalTrack.duration = dur;
+        if (dur <= 600 && !this.analysisPending) this._inspect(this.currentLocalTrack);
       }
       this.onTimeUpdate({
         currentTime: this.localAudio.currentTime || 0,
@@ -152,67 +151,65 @@ export class RadioAudioEngine {
     });
   }
 
-  _ensureLocalAnalyser() {
+  _inspect(track) {
+    const active = () => this.currentLocalTrack === track && this.mode === 'local';
+    this.analysisPending = true;
+    inspectTrack(track, active).then(result => {
+      if (!active() || !result) return;
+      this.trackLevel = result.level;
+      this.sound?.apply(this.settings, result.level);
+      this.onWave?.(result.peaks);
+    }).catch(() => {}).finally(() => {
+      if (active()) this.analysisPending = false;
+    });
+  }
+
+  _context() {
     const AudioCtx = window.AudioContext || window.webkitAudioContext;
-    if (!AudioCtx) return;
+    if (!this._audioCtx) this._audioCtx = new AudioCtx();
+    if (this._audioCtx.state === 'suspended') this._audioCtx.resume().catch(() => {});
+    return this._audioCtx;
+  }
 
-    if (!this._audioCtx) {
-      try {
-        this._audioCtx = new AudioCtx();
-        this._analyser = this._audioCtx.createAnalyser();
-        this._analyser.fftSize = 256;
-        this._analyser.smoothingTimeConstant = 0.78;
-        this._localSource = this._audioCtx.createMediaElementSource(this.localAudio);
-        this._localSource.connect(this._analyser);
-        this._analyser.connect(this._audioCtx.destination);
-        this._freqData = new Uint8Array(this._analyser.frequencyBinCount);
-      } catch {
-        this._analyser = null;
-      }
-    }
-
-    if (this._audioCtx && this._audioCtx.state === 'suspended') {
-      this._audioCtx.resume().catch(() => {});
+  _ensureLocalAnalyser() {
+    try {
+      const ctx = this._context();
+      if (this.sound) return;
+      const meter = createMeter(ctx);
+      const sound = createSound(ctx, meter.node);
+      sound.apply(this.settings, this.trackLevel);
+      this._localSource = ctx.createMediaElementSource(this.localAudio);
+      this._localSource.connect(sound.input);
+      this.sound = sound;
+      this.localMeter = meter;
+    } catch {
+      // Browsers without Web Audio keep the native playback path.
     }
   }
 
-  // Real-time FFT spectrum metrics (returns null during online radio so visualizer uses procedural fallback)
+  _releaseRadio() {
+    this.radioSource?.disconnect();
+    this.capture?.getTracks().forEach(track => track.stop());
+    this.radioSource = this.capture = this.radioMeter = null;
+  }
+
+  _captureRadio() {
+    if (this.radioSource || (!this.audio.crossOrigin && !this.hls)) return;
+    try {
+      const ctx = this._context();
+      this.capture = this.audio.captureStream();
+      this.radioSource = ctx.createMediaStreamSource(this.capture);
+      this.radioMeter = createMeter(ctx);
+      this.radioSource.connect(this.radioMeter.node);
+    } catch {
+      this._releaseRadio();
+    }
+  }
+
   getAudioMetrics() {
-    if (this.mode !== 'local' || this.status !== 'playing' || !this._analyser || !this._freqData) {
-      return null;
-    }
-
-    this._analyser.getByteFrequencyData(this._freqData);
-    const data = this._freqData;
-    const len = data.length; // 128 bins
-
-    let bassSum = 0;
-    const bassEnd = Math.min(10, len);
-    for (let i = 0; i < bassEnd; i++) bassSum += data[i];
-    const bass = bassSum / (bassEnd * 255);
-
-    let midSum = 0;
-    const midEnd = Math.min(44, len);
-    for (let i = bassEnd; i < midEnd; i++) midSum += data[i];
-    const mid = midSum / ((midEnd - bassEnd) * 255);
-
-    let trebleSum = 0;
-    const trebleEnd = Math.min(104, len);
-    for (let i = midEnd; i < trebleEnd; i++) trebleSum += data[i];
-    const treble = trebleSum / ((trebleEnd - midEnd) * 255);
-
-    // 20 logarithmic-ish bands for the dial VU meter
-    const bars = new Float32Array(20);
-    for (let b = 0; b < 20; b++) {
-      const start = Math.floor(Math.pow(b / 20, 1.45) * 90);
-      const end = Math.max(start + 1, Math.floor(Math.pow((b + 1) / 20, 1.45) * 90));
-      let sum = 0;
-      for (let i = start; i < end && i < len; i++) sum += data[i];
-      bars[b] = sum / ((end - start) * 255);
-    }
-
-    const energy = Math.min(1, bass * 0.5 + mid * 0.35 + treble * 0.25);
-    return { bass, mid, treble, energy, bars };
+    if (this.status !== 'playing') return null;
+    const meter = this.mode === 'local' ? this.localMeter : this.radioMeter;
+    return meter?.read() ?? null;
   }
 
   _setStatus(status, detail = '') {
@@ -285,6 +282,9 @@ export class RadioAudioEngine {
 
     const seq = ++this._playSeq;
     this.mode = 'radio';
+    this._tryingCors = false;
+    this._releaseRadio();
+    this.audio.removeAttribute('crossorigin');
     this._stopLocalOnly();
     this._clearWatchdog();
     this._destroyHls();
@@ -305,6 +305,7 @@ export class RadioAudioEngine {
     this._watchdog = setTimeout(() => {
       if (seq !== this._playSeq) return;
       if (this.status === 'loading') {
+        this._playSeq++;
         this.stopAudioOnly();
         this._handleStreamFailure('Tiempo de espera agotado (la radio no respondió). Probá con otra emisora.');
       }
@@ -313,6 +314,9 @@ export class RadioAudioEngine {
     const isHls = Boolean(station.hls) || streamUrl.toLowerCase().includes('.m3u8');
 
     try {
+      if (this.audio.captureStream) {
+        try { this._context(); } catch { /* native radio still works */ }
+      }
       if (isHls) {
         const Hls = await loadHls();
         if (seq !== this._playSeq) return;
@@ -342,6 +346,20 @@ export class RadioAudioEngine {
           return;
         }
       }
+      if (!isHls && this.audio.captureStream && this._audioCtx && !isNativeCapacitorApp()) {
+        this._tryingCors = true;
+        this.audio.crossOrigin = 'anonymous';
+        try {
+          this.audio.src = streamUrl;
+          await this.audio.play();
+          return;
+        } catch {
+          if (seq !== this._playSeq) return;
+          this.audio.removeAttribute('crossorigin');
+        } finally {
+          if (seq === this._playSeq) this._tryingCors = false;
+        }
+      }
       this.audio.src = streamUrl;
       this.audio.load();
       await this.audio.play();
@@ -357,9 +375,16 @@ export class RadioAudioEngine {
     this.mode = 'local';
     this._clearWatchdog();
     this.stopAudioOnly();
+    const same = this.localAudio.src === track.objectUrl;
+    if (!same) {
+      this.trackLevel = 1;
+      this.analysisPending = false;
+      this.onWave?.(null);
+    }
     this._ensureLocalAnalyser();
-
+    this.sound?.apply(this.settings, this.trackLevel);
     this.currentLocalTrack = track;
+    if (same && track.duration > 0 && track.duration <= 600) this._inspect(track);
     this._setStatus('loading', 'Cargando archivo local...');
     this._updateLocalMediaSessionMetadata(track);
 
@@ -455,6 +480,8 @@ export class RadioAudioEngine {
   }
 
   stopAudioOnly() {
+    this._tryingCors = false;
+    this._releaseRadio();
     this._destroyHls();
     try {
       this.audio.pause();

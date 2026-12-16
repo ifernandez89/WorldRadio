@@ -1,3 +1,4 @@
+import { setupSound } from './soundPanel.js';
 import './styles.css';
 import {
   FEATURED_COUNTRIES,
@@ -244,6 +245,7 @@ const fractalVis = new FractalVisualizer({
   onAudioMetrics: updateVuFromFft,
 });
 
+setupSound(engine, fractalVis, el.localSeekSlider);
 engine.setVolume(prefs.volume);
 el.volumeSlider.value = String(Math.round(prefs.volume * 100));
 el.volPct.textContent = `${Math.round(prefs.volume * 100)}%`;
@@ -353,7 +355,7 @@ function renderTunerState({ mode = 'radio', status, station, localTrack, volume,
     ? {
         idle: 'REPRODUCTOR LOCAL',
         loading: 'CARGANDO PISTA...',
-        playing: 'LOCAL · FFT EN VIVO',
+        playing: 'LOCAL · REPRODUCIENDO',
         paused: 'LOCAL · EN PAUSA',
         error: 'ERROR DE ARCHIVO',
       }
@@ -405,7 +407,7 @@ function renderTunerState({ mode = 'radio', status, station, localTrack, volume,
     const pills = [
       `<span class="tech-chip">${escapeHtml(localTrack.codec)}</span>`,
       localTrack.size ? `<span class="tech-chip">${escapeHtml(formatFileSize(localTrack.size))}</span>` : '',
-      `<span class="tech-chip is-mint">AUDIO REAL FFT</span>`,
+      `<span class="tech-chip is-mint">MÚSICA LOCAL</span>`,
     ].filter(Boolean);
     el.tunerTechPills.innerHTML = pills.join('');
 
@@ -733,8 +735,8 @@ function updateLocalBadge() {
   el.btnLocalClear.hidden = count === 0;
   el.localFilterRow.hidden = count < 5;
   el.localSub.textContent = count
-    ? `${count} ${count === 1 ? 'archivo cargado' : 'archivos cargados'} · Audio real FFT activo`
-    : 'Cargá música desde tu PC o microSD · Audio real FFT para las visualizaciones';
+    ? `${count} ${count === 1 ? 'archivo cargado' : 'archivos cargados'}`
+    : 'Cargá música desde tu PC o microSD';
 }
 
 function addLocalFiles(fileList) {
@@ -1379,6 +1381,7 @@ function bindEvents() {
 
   // Keyboard shortcuts
   window.addEventListener('keydown', (e) => {
+    if (document.getElementById('sound').open || e.target.id === 'sound-open') return;
     if (e.key === 'Escape' && fractalVis.isFullscreen()) {
       fractalVis.exitFullscreen();
       return;

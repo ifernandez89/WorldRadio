@@ -256,6 +256,7 @@
                     value="85"
                     aria-label="Volumen"
                   />
+                  <button type="button" id="sound-open" aria-haspopup="dialog">Sonido</button>
                   <span class="vol-pct" id="vol-pct">85%</span>
                 </div>
               </div>
@@ -366,7 +367,7 @@
             <div class="collection-info">
               <h2 class="collection-title">Reproductor Local</h2>
               <p class="collection-sub" id="local-sub">
-                Cargá música desde tu PC o microSD · Audio real FFT para las visualizaciones
+                Cargá música desde tu PC o microSD
               </p>
             </div>
             <div class="local-actions">
@@ -443,7 +444,7 @@
                   Elegir carpeta
                 </label>
               </div>
-              <span class="local-fft-note">⚡ Los archivos locales alimentan el visualizador WebGL con análisis de frecuencias FFT en tiempo real</span>
+              <span class="local-fft-note">Las animaciones siguen tu música. En Sonido podés ajustar lo que escuchás y aprender a leer la onda.</span>
             </div>
 
             <div class="local-track-list" id="local-track-list" hidden></div>
@@ -507,5 +508,27 @@
     </div>
 
     <script type="module" src="/src/main.js"></script>
+    <dialog id="sound" aria-labelledby="sound-title" lang="es">
+      <form method="dialog">
+        <header><h2 id="sound-title">Sonido</h2><button autofocus>Cerrar</button></header>
+        <p id="sound-status"></p>
+        <label for="profile">¿Cómo querés escuchar tu música?</label>
+        <select id="profile" aria-describedby="profile-help"></select>
+        <p id="profile-help" aria-live="polite"></p>
+        <label><input type="checkbox" id="uniform"> Volumen uniforme</label>
+        <p>Baja las canciones más fuertes para suavizar el cambio de tema. Se aplica cuando termina el análisis.</p>
+        <details id="tuning">
+          <summary>Ajustes avanzados</summary>
+          <div id="bands"></div>
+        </details>
+        <details>
+          <summary>¿Qué estoy viendo?</summary>
+          <p>En la barra de la canción, las partes altas indican sonidos fuertes. Tocá donde quieras escuchar. La onda y el volumen uniforme están disponibles en archivos compatibles de hasta 10 minutos y 24 MB.</p>
+          <p>En Cascada de colores, el bajo aparece a la izquierda, las voces en el centro y los agudos a la derecha. Las franjas más brillantes indican más intensidad. Lo nuevo aparece arriba.</p>
+          <p id="signal-info"></p>
+        </details>
+        <button type="button" id="sound-reset">Restaurar original</button>
+      </form>
+    </dialog>
   </body>
 </html>

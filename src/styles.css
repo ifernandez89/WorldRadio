@@ -2131,19 +2131,22 @@ body.fractal-fs-open {
 }
 
 /* ==================== RESPONSIVE (MOTO G22 MOBILE-FIRST) ==================== */
-@media (max-width: 1020px) {
+@media (max-width: 1150px) {
   .tuner-main-grid {
     grid-template-columns: 1fr;
     gap: 16px;
   }
+}
+
+@media (max-width: 1020px) {
   .stations-grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
 
-@media (max-width: 680px) {
+@media (max-width: 750px) {
   .station-deck-body {
-    grid-template-columns: 1fr;
+    grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto;
     row-gap: 12px;
   }
@@ -2221,7 +2224,7 @@ body.fractal-fs-open {
   }
   #volume-slider {
     flex: 1;
-    width: auto;
+    width: 0;
   }
   .controls-panel {
     padding: 14px;
@@ -2234,3 +2237,55 @@ body.fractal-fs-open {
     grid-template-columns: 1fr;
   }
 }
+
+/* Keep sound settings out of the playback deck until requested. */
+#volume-slider, .local-seek-slider { min-width: 0; }
+#sound-open, #sound button {
+  color: var(--accent-mint);
+  background: #193332;
+  border: 1px solid #345550;
+  border-radius: 9px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 14px;
+}
+#sound-open { padding: 5px 8px; font-size: 12px; }
+#sound {
+  margin: auto;
+  width: min(410px, 94vw);
+  max-height: 88vh;
+  max-height: 88dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+  background: #11181e;
+  color: #f3f9fa;
+  color-scheme: dark;
+  border: 1px solid #355050;
+  border-radius: 20px;
+  padding: 22px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+#sound::backdrop { background: #050910bb; }
+#sound header { display: flex; justify-content: space-between; align-items: center; }
+#sound p, #bands small { color: #bbcacf; font-size: 14px; margin: 7px 0 16px; }
+#sound select {
+  margin-top: 9px;
+  width: 100%;
+  padding: 10px;
+  border-radius: 9px;
+  background: #1c2b32;
+  color: inherit;
+  font: inherit;
+}
+#sound details { border-top: 1px solid #344247; }
+#sound summary { cursor: pointer; padding: 12px 0; }
+#sound input { accent-color: var(--accent-mint); }
+#sound input[type=range] { display: block; width: 100%; height: 28px; }
+#bands small { display: block; margin-top: 0; }
+#bands span { float: right; color: var(--accent-mint); }
+#sound-reset { margin-top: 8px; width: 100%; }
+.local-seek-slider.wave { height: 24px; background-size: 100% 100%; background-color: #0a1c22; border-radius: 4px; }
+.local-seek-slider.wave::-webkit-slider-thumb { height: 26px; width: 8px; background: white; }
+.local-seek-slider.wave::-moz-range-thumb { height: 26px; width: 8px; background: white; }
+.local-seek-slider:focus-visible { outline: 2px solid white; }

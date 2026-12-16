@@ -1,5 +1,5 @@
 // WorldRadio Hybrid Visual Engine (WebGL / GPU)
-// Reconstructs & blends 5 curated scenes inspired by recovered classic Sonique (.svp) plugins:
+// Reconstructs & blends 6 curated scenes inspired by recovered classic Sonique (.svp) plugins:
 //   0: Fractal Tunnel      — HB's Fractal v1.02 (polar tunnel + Julia set z = z² + c)
 //   1: Cosmic Whimsical    — CoR's Cosmic Nebulae × WhimsicalZoomer v1.1
 //   2: Solar Ember Fractal — Novembers Fire × HB's Fractal (heat-warped flames + filigree)
@@ -12,6 +12,7 @@ export const VISUAL_SCENES = [
   { id: 2, name: 'Solar Ember Fractal', credit: "Novembers Fire × HB's Fractal" },
   { id: 3, name: 'Wormhole Starwave', credit: 'Rabbit Hole × Starwave' },
   { id: 4, name: 'Aurora WorldRadio', credit: 'Mezcla WorldRadio' },
+  { id: 5, name: 'Cascada de colores', credit: 'Graves · Voces · Agudos' },
 ];
 
 const CROSSFADE_SECONDS_DESKTOP = 2.8;
@@ -68,6 +69,7 @@ uniform float u_hue;
 uniform float u_energy;
 uniform float u_bass;
 uniform float u_playing;
+uniform sampler2D u_history;
 uniform float u_sceneA;
 uniform float u_sceneB;
 uniform float u_blend;
@@ -393,7 +395,11 @@ vec3 renderScene(float id, vec2 p) {
   if (id < 1.5) return sceneCosmicWhimsical(p);
   if (id < 2.5) return sceneSolarEmber(p);
   if (id < 3.5) return sceneWormholeStarwave(p);
-  return sceneAuroraWorldRadio(p);
+  if (id < 4.5) return sceneAuroraWorldRadio(p);
+  vec2 pos = gl_FragCoord.xy / u_res;
+  float strength = texture2D(u_history, vec2(pos.x, 1.0 - pos.y)).r;
+  vec3 tint = mix(vec3(0.08, 1.0, 0.66), vec3(0.72, 0.25, 1.0), pos.x);
+  return vec3(0.01, 0.03, 0.07) + tint * strength * 1.7 + vec3(1.0, 0.62, 0.1) * pow(strength, 4.0);
 }
 
 void main() {
@@ -605,6 +611,13 @@ export class FractalVisualizer {
           sceneB: gl.getUniformLocation(prog, 'u_sceneB'),
           blend: gl.getUniformLocation(prog, 'u_blend'),
         };
+        this.history = new Uint8Array(20 * 128);
+        this.texture = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.texture);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 20, 128, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.history);
         this.useWebGL = true;
         return;
       }
@@ -859,7 +872,7 @@ export class FractalVisualizer {
       const statusText =
         this._status === 'playing'
           ? this._mode === 'local'
-            ? 'LOCAL · FFT'
+            ? 'LOCAL'
             : 'EN VIVO'
           : this._status === 'loading'
             ? 'CARGANDO...'
@@ -1048,8 +1061,8 @@ export class FractalVisualizer {
     const phraseLull = 0.5 + 0.5 * Math.sin(this._simTime * 0.16 + seed * 12.56);
 
     if (fft) {
-      // Authentic real-time FFT reactivity from local audio files!
-      targetBass = Math.min(1.25, fft.bass * 1.45);
+      // Emphasize rising low frequencies instead of sustained bass.
+      targetBass = Math.min(1.25, fft.bass + fft.pulse * 0.65);
       targetEnergy = Math.min(1.15, fft.energy * 1.3 + fft.treble * 0.25);
     } else {
       const beatPhase = (this._simTime * bpm) / 60.0;
@@ -1065,6 +1078,21 @@ export class FractalVisualizer {
           : 0.12;
     }
 
+    const intensity = this.intensity ?? 1;
+    targetBass *= intensity;
+    targetEnergy *= intensity;
+    if (this.history && this._simTime >= (this.nextRow || 0)) {
+      this.nextRow = this._simTime + 0.045;
+      this.history.copyWithin(20, 0, -20);
+      for (let i = 0; i < 20; i++) {
+        const simulated = targetEnergy * (0.6 + 0.4 * Math.sin(i * 2 + this._simTime * 5));
+        this.history[i] = Math.min(255, 255 * (fft ? fft.bars[i] * intensity : simulated));
+      }
+      if (this._sceneA === 5 || this._sceneB === 5) {
+        const gl = this.gl;
+        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 20, 128, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.history);
+      }
+    }
     const bassSmooth = fft ? 1 - Math.pow(0.005, dt * 6) : 1 - Math.pow(0.02, dt * 4);
     const energySmooth = fft ? 1 - Math.pow(0.02, dt * 5) : 1 - Math.pow(0.08, dt * 3);
     this._smoothBass += (targetBass - this._smoothBass) * bassSmooth;
@@ -1074,7 +1102,7 @@ export class FractalVisualizer {
     this._tunnelScroll += dt * (0.12 + 0.42 * this._smoothPlay + 0.26 * this._smoothBass);
     this._rot += dt * (0.18 + 0.46 * this._smoothEnergy);
 
-    this._hue = (this._hue + dt * (0.16 + 0.14 * this._smoothEnergy)) % (Math.PI * 2);
+    this._hue = (this._hue + dt * (0.16 + 0.14 * this._smoothEnergy + (fft ? fft.mid * intensity * 0.4 : 0))) % (Math.PI * 2);
     this._renderHue = this._hue + hueOffset * 0.15;
 
     const orbitAngle = this._simTime * 0.34 + seed * 6.283;
