@@ -1,5 +1,5 @@
 // WorldRadio Hybrid Visual Engine (WebGL / GPU)
-// Reconstructs & blends 6 curated scenes inspired by recovered classic Sonique (.svp) plugins:
+// Reconstructs & blends 10 curated scenes inspired by recovered classic Sonique (.svp) plugins:
 //   0: Fractal Tunnel      — HB's Fractal v1.02 (polar tunnel + Julia set z = z² + c)
 //   1: Cosmic Whimsical    — CoR's Cosmic Nebulae × WhimsicalZoomer v1.1
 //   2: Solar Ember Fractal — Novembers Fire × HB's Fractal (heat-warped flames + filigree)
@@ -13,6 +13,10 @@ export const VISUAL_SCENES = [
   { id: 3, name: 'Wormhole Starwave', credit: 'Rabbit Hole × Starwave' },
   { id: 4, name: 'Aurora WorldRadio', credit: 'Mezcla WorldRadio' },
   { id: 5, name: 'Cascada de colores', credit: 'Graves · Voces · Agudos' },
+  { id: 6, name: 'Pulso Austral', credit: 'Aorta × Scope' },
+  { id: 7, name: 'Ruta Neón', credit: 'SpectraGrid × Rainbow Reaction' },
+  { id: 8, name: 'Eclipse del Plata', credit: 'Corona × CosmicBelt' },
+  { id: 9, name: 'Vitral Sonoro', credit: 'Pixel Ballet × LightSpectrum' },
 ];
 
 const CROSSFADE_SECONDS_DESKTOP = 2.8;
@@ -71,7 +75,8 @@ uniform float u_bass;
 uniform float u_playing;
 uniform sampler2D u_history;
 uniform float u_sceneA;
-uniform float u_sceneB;
+uniform sampler2D u_previous;
+uniform float u_row;
 uniform float u_blend;
 
 float hash21(vec2 p) {
@@ -390,14 +395,83 @@ vec3 sceneAuroraWorldRadio(vec2 p) {
   return col;
 }
 
+// Original WorldRadio scenes. Each reads the latest row of the spectrum.
+float band(float x) {
+  return texture2D(u_history, vec2(clamp(x, 0.025, 0.975), u_row)).r;
+}
+
+vec3 pulsoAustral(vec2 p) {
+  float r = length(p);
+  float a = atan(p.y, p.x + 0.0001);
+  float phase = a * 3.0 + u_time;
+  float signal = band(abs(sin(a * 0.5)));
+  float radius = 0.24 + 0.045 * u_bass + 0.095 * signal;
+  float d = abs(r - radius - 0.025 * sin(phase) - 0.012 * cos(17.0 * a - u_time));
+  float echo = abs(r - radius * 0.83 + 0.035 * sin(phase));
+  vec3 tint = mix(vec3(0.08, 0.98, 0.84), vec3(0.36, 0.19, 1.0), 0.5 + 0.5 * cos(a + u_rot));
+  float ticks = smoothstep(0.45, 0.95, cos(a * 80.0)) * exp(-25.0 * abs(r - 0.40));
+  return tint * (0.016 / (d + 0.004) + ticks * signal + 0.22 * exp(-6.0 * r))
+       + vec3(1.0, 0.36, 0.17) * 0.006 / (echo + 0.004);
+}
+
+vec3 rutaNeon(vec2 p) {
+  float horizon = p.y - 0.04;
+  vec2 sun = p - vec2(0.0, 0.11);
+  float disk = 1.0 - smoothstep(0.151, 0.155, length(sun) - u_bass * 0.023);
+  float stripes = smoothstep(-0.8, -0.5, sin(135.0 * p.y + u_time));
+  vec3 sky = vec3(0.45, 0.04, 0.36) * exp(-4.0 * abs(horizon));
+  sky += vec3(1.7, 0.33 + p.y, 0.08) * disk * stripes;
+  float skyline = 0.14 * band(fract(abs(p.x))) * smoothstep(0.13, 0.33, abs(p.x));
+  if (horizon > skyline) return sky;
+  if (horizon > 0.0) return vec3(0.15, 0.8, 1.0) * exp(-180.0 * (skyline - horizon));
+  float z = 1.0 / (0.08 - horizon);
+  vec2 cell = abs(fract(vec2(p.x * z * 1.8, z * 1.6 - 2.0 * u_time)) - 0.5);
+  float wire = smoothstep(0.44, 0.5, max(cell.x, cell.y));
+  return vec3(0.07, 0.015, 0.15) + mix(vec3(0.1, 0.88, 1.0), vec3(1.0, 0.08, 0.48),
+    0.5 + 0.5 * sin(p.x * 5.0 + u_rot)) * wire * (0.4 + u_energy) * smoothstep(0.0, 0.12, -horizon);
+}
+
+vec3 eclipsePlata(vec2 p) {
+  float r = length(p);
+  float edge = r - 0.18 - 0.025 * u_bass;
+  float a = atan(p.y, p.x + 0.0001);
+  float flare = 0.6 + 0.4 * sin(9.0 * a + 2.0 * u_time + sin(13.0 * a - u_time));
+  vec3 corona = vec3(1.0, 0.47, 0.13) * (0.012 / (abs(edge) + 0.003)
+    + flare * exp(-12.0 * abs(edge)) * (0.5 + u_energy));
+  vec2 q = vec2(p.x, 4.0 * (p.y + p.x * 0.28));
+  float orbit = abs(length(q) - 0.38);
+  float shard = band(fract(0.5 + p.x + 0.08 * u_time));
+  vec3 belt = vec3(0.26, 0.76, 1.0) * (0.2 + shard) * 0.022 / (orbit + 0.005);
+  float star = step(0.986, hash21(floor(p * 96.0))) * (0.4 + 0.3 * sin(u_time + p.x * 30.0));
+  return (corona + star + (q.y > 0.0 ? belt : vec3(0.0))) * smoothstep(-0.008, 0.0, edge)
+       + (q.y <= 0.0 ? belt : vec3(0.0));
+}
+
+vec3 vitralSonoro(vec2 p) {
+  float a = atan(p.y, p.x + 0.0001) + u_rot * 0.36;
+  float fold = abs(mod(a, 0.785398) - 0.392699);
+  vec2 q = vec2(cos(fold), sin(fold)) * length(p) * (12.0 - 1.4 * u_bass);
+  q.y += 0.5 * sin(q.x - u_time);
+  vec2 tile = floor(q);
+  vec2 f = abs(fract(q) - 0.5);
+  float v = band(fract(tile.x * 0.11 + tile.y * 0.23));
+  float cut = 1.0 - smoothstep(0.40, 0.49, max(f.x, f.y) + 0.18 * min(f.x, f.y));
+  vec3 glass = 0.54 + 0.46 * cos(vec3(0.0, 2.1, 4.2) + tile.x * 0.54 + tile.y + u_hue);
+  return glass * (0.08 + cut * (0.22 + 2.5 * v * v)) * (1.2 - f.y);
+}
+
 vec3 renderScene(float id, vec2 p) {
   if (id < 0.5) return sceneFractalTunnel(p);
   if (id < 1.5) return sceneCosmicWhimsical(p);
   if (id < 2.5) return sceneSolarEmber(p);
   if (id < 3.5) return sceneWormholeStarwave(p);
   if (id < 4.5) return sceneAuroraWorldRadio(p);
+  if (id > 8.5) return vitralSonoro(p);
+  if (id > 7.5) return eclipsePlata(p);
+  if (id > 6.5) return rutaNeon(p);
+  if (id > 5.5) return pulsoAustral(p);
   vec2 pos = gl_FragCoord.xy / u_res;
-  float strength = texture2D(u_history, vec2(pos.x, 1.0 - pos.y)).r;
+  float strength = texture2D(u_history, vec2(pos.x, fract(u_row + (1.0 - pos.y) * 0.9921875))).r;
   vec3 tint = mix(vec3(0.08, 1.0, 0.66), vec3(0.72, 0.25, 1.0), pos.x);
   return vec3(0.01, 0.03, 0.07) + tint * strength * 1.7 + vec3(1.0, 0.62, 0.1) * pow(strength, 4.0);
 }
@@ -407,19 +481,14 @@ void main() {
   float aspect = u_res.x / max(u_res.y, 1.0);
   vec2 p = aspect > 1.35 ? uv * 1.04 : uv;
 
-  vec3 col;
-  if (u_blend <= 0.001) {
-    col = renderScene(u_sceneA, p);
-  } else if (u_blend >= 0.999) {
-    col = renderScene(u_sceneB, p);
-  } else {
-    float t = u_blend * u_blend * (3.0 - 2.0 * u_blend);
-    col = mix(renderScene(u_sceneA, p), renderScene(u_sceneB, p), t);
-  }
-
+  vec3 col = renderScene(u_sceneA, p);
   col = 1.0 - exp(-max(col, vec3(0.0)) * 1.18);
   col *= (0.72 + 0.28 * u_playing);
 
+  if (u_blend < 1.0) {
+    vec3 previous = texture2D(u_previous, gl_FragCoord.xy / u_res).rgb;
+    col = mix(previous, col, smoothstep(0.0, 1.0, u_blend));
+  }
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
@@ -608,16 +677,27 @@ export class FractalVisualizer {
           bass: gl.getUniformLocation(prog, 'u_bass'),
           playing: gl.getUniformLocation(prog, 'u_playing'),
           sceneA: gl.getUniformLocation(prog, 'u_sceneA'),
-          sceneB: gl.getUniformLocation(prog, 'u_sceneB'),
+          row: gl.getUniformLocation(prog, 'u_row'),
           blend: gl.getUniformLocation(prog, 'u_blend'),
         };
-        this.history = new Uint8Array(20 * 128);
+        // Capture the outgoing scene once. Never run two scene shaders per pixel.
+        gl.activeTexture(gl.TEXTURE1);
+        this.previous = gl.createTexture();
+        gl.bindTexture(gl.TEXTURE_2D, this.previous);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+        gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, 1, 1, 0, gl.RGB, gl.UNSIGNED_BYTE, null);
+        gl.uniform1i(gl.getUniformLocation(prog, 'u_previous'), 1);
+        gl.activeTexture(gl.TEXTURE0);
+        this.history = new Uint8Array(20);
+        this.row = 0;
         this.texture = gl.createTexture();
         gl.bindTexture(gl.TEXTURE_2D, this.texture);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
         gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 20, 128, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.history);
+        gl.texImage2D(gl.TEXTURE_2D, 0, gl.LUMINANCE, 20, 128, 0, gl.LUMINANCE, gl.UNSIGNED_BYTE, null);
         this.useWebGL = true;
         return;
       }
@@ -772,7 +852,7 @@ export class FractalVisualizer {
       baseScale = Math.min(nativeDpr, 1.5);
     }
 
-    let effScale = baseScale * this._perfScale;
+    const effScale = baseScale * this._perfScale;
     let w = Math.max(2, Math.round(cssW * effScale));
     let h = Math.max(2, Math.round(cssH * effScale));
 
@@ -780,8 +860,9 @@ export class FractalVisualizer {
     const maxPixels = this._isMobileGpu
       ? (this._isFullscreen ? 230000 : 120000)
       : (this._isFullscreen ? 1450000 : 260000);
-    if (w * h > maxPixels) {
-      const shrink = Math.sqrt(maxPixels / (w * h));
+    const budget = maxPixels * this._perfScale ** 2;
+    if (w * h > budget) {
+      const shrink = Math.sqrt(budget / (w * h));
       w = Math.max(2, Math.round(w * shrink));
       h = Math.max(2, Math.round(h * shrink));
     }
@@ -810,6 +891,7 @@ export class FractalVisualizer {
     if (this._transitioning && this._blend >= 0.5) {
       this._sceneA = this._sceneB;
     }
+    this._captureNext = true;
     this._sceneB = next;
     this._blend = 0;
     this._transitioning = true;
@@ -982,7 +1064,7 @@ export class FractalVisualizer {
       const rawDtMs = ts - this._lastTs;
       const dt = Math.min(0.05, Math.max(0.001, rawDtMs / 1000));
       this._lastTs = ts;
-      this._monitorPerformance(rawDtMs, dt);
+      this._monitorPerformance(rawDtMs);
       this._update(dt);
       this._render();
     };
@@ -996,10 +1078,11 @@ export class FractalVisualizer {
     }
   }
 
-  _monitorPerformance(rawDtMs, dt) {
-    if (!this.useWebGL || rawDtMs <= 0 || rawDtMs > 140) return;
+  _monitorPerformance(rawDtMs) {
+    if (!this.useWebGL || rawDtMs <= 0) return;
+    rawDtMs = Math.min(150, rawDtMs);
     this._avgFrameMs = this._avgFrameMs * 0.9 + rawDtMs * 0.1;
-    this._perfCheckAccum += dt;
+    this._perfCheckAccum += rawDtMs / 1000;
 
     if (this._perfCheckAccum < 0.65) return;
     this._perfCheckAccum = 0;
@@ -1009,7 +1092,7 @@ export class FractalVisualizer {
       this._perfScale = Math.max(minScale, +(this._perfScale - 0.12).toFixed(2));
       this._smoothGoodAccum = 0;
       this._resize();
-    } else if (this._avgFrameMs < 16.2 && !this._transitioning && this._perfScale < 1.0) {
+    } else if (this._avgFrameMs < 18 && !this._transitioning && this._perfScale < 1.0) {
       this._smoothGoodAccum += 0.65;
       if (this._smoothGoodAccum >= 2.6) {
         this._perfScale = Math.min(1.0, +(this._perfScale + 0.08).toFixed(2));
@@ -1083,15 +1166,13 @@ export class FractalVisualizer {
     targetEnergy *= intensity;
     if (this.history && this._simTime >= (this.nextRow || 0)) {
       this.nextRow = this._simTime + 0.045;
-      this.history.copyWithin(20, 0, -20);
+      this.row = (this.row + 127) % 128;
       for (let i = 0; i < 20; i++) {
         const simulated = targetEnergy * (0.6 + 0.4 * Math.sin(i * 2 + this._simTime * 5));
         this.history[i] = Math.min(255, 255 * (fft ? fft.bars[i] * intensity : simulated));
       }
-      if (this._sceneA === 5 || this._sceneB === 5) {
-        const gl = this.gl;
-        gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 20, 128, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.history);
-      }
+      const gl = this.gl;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, this.row, 20, 1, gl.LUMINANCE, gl.UNSIGNED_BYTE, this.history);
     }
     const bassSmooth = fft ? 1 - Math.pow(0.005, dt * 6) : 1 - Math.pow(0.02, dt * 4);
     const energySmooth = fft ? 1 - Math.pow(0.02, dt * 5) : 1 - Math.pow(0.08, dt * 3);
@@ -1133,10 +1214,18 @@ export class FractalVisualizer {
       gl.uniform1f(u.energy, this._smoothEnergy);
       gl.uniform1f(u.bass, this._smoothBass);
       gl.uniform1f(u.playing, this._smoothPlay);
-      gl.uniform1f(u.sceneA, this._sceneA);
-      gl.uniform1f(u.sceneB, this._sceneB);
-      gl.uniform1f(u.blend, this._transitioning ? this._blend : 0.0);
+      gl.uniform1f(u.row, (this.row + 0.5) / 128);
+      const capture = this._captureNext && this._transitioning;
+      const blend = this._transitioning && !capture;
+      gl.uniform1f(u.sceneA, blend ? this._sceneB : this._sceneA);
+      gl.uniform1f(u.blend, blend ? this._blend : 1);
       gl.drawArrays(gl.TRIANGLES, 0, 6);
+      if (capture) {
+        gl.activeTexture(gl.TEXTURE1);
+        gl.copyTexImage2D(gl.TEXTURE_2D, 0, gl.RGB, 0, 0, this.canvas.width, this.canvas.height, 0);
+        gl.activeTexture(gl.TEXTURE0);
+        this._captureNext = false;
+      }
       return;
     }
 
@@ -1166,5 +1255,7 @@ export class FractalVisualizer {
     clearTimeout(this._hudHideTimer);
     this._resizeObserver?.disconnect();
     this._intersectionObserver?.disconnect();
+    this.gl?.deleteTexture(this.previous);
+    this.gl?.deleteTexture(this.texture);
   }
 }

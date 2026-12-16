@@ -1,4 +1,4 @@
-const CACHE_NAME = 'worldradio-shell-v7';
+const CACHE_NAME = 'worldradio-shell-v8';
 const SHELL_ASSETS = [
   './',
   './index.html',

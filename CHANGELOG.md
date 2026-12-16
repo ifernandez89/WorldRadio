@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.0] - 2026-12-16
+
+### Añadido
+- Cuatro escenas originales que reaccionan a la música. **Pulso Austral** dibuja un anillo de ondas, **Ruta Neón** cruza una ciudad al atardecer, **Eclipse del Plata** ilumina un planeta con anillos y **Vitral Sonoro** arma un caleidoscopio de colores.
+- Las diez escenas rotan automáticamente. En pantalla completa podés recorrerlas con el botón de cambio de escena o las flechas del teclado.
+
+### Rendimiento
+- Las transiciones guardan una imagen del efecto saliente y animan solo el entrante. Así se evita calcular dos escenas completas en cada cuadro.
+- Cascada de colores actualiza una sola fila por vez. El ajuste automático de resolución ahora tiene en cuenta los tirones largos y también funciona cuando el visor alcanza el límite de píxeles en pantalla completa.
+
 ## [1.4.0] - 2026-12-16
 
 ### Añadido
