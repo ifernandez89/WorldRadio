@@ -12,6 +12,16 @@ Aplicación web progresiva (PWA) para explorar y escuchar en vivo más de **50.0
 - **Favoritas guardadas localmente** (`localStorage`) con exportación e importación en JSON + historial de recientes + botón **Al azar**.
 - **Android APK instalable y autónomo (Capacitor 6):** compilado automáticamente por `.github/workflows/build-apk.yml` y disponible como artifact `WorldRadio-APK` en GitHub Actions para funcionar sin depender de la conexión al repositorio.
 
+## Instalar WorldRadio sin depender de Pages
+
+1. Abrí [las compilaciones de Android](https://github.com/ifernandez89/WorldRadio/actions/workflows/build-apk.yml) con tu sesión de GitHub iniciada y elegí una ejecución exitosa de `main`.
+2. Descargá **WorldRadio-APK** en *Artifacts*. Extraé el ZIP y guardá una copia. GitHub conserva el archivo durante 30 días.
+3. Abrí **WorldRadio.apk** en Android. El ZIP también contiene `WorldRadio.apk.sha256` para comprobar la integridad de la descarga.
+
+La interfaz, las tipografías, los visualizadores y el reproductor viajan dentro del APK. Sin conexión, el APK abre **Local** para que elijas música del dispositivo. Las emisoras en vivo y el directorio requieren internet, pero funcionan independientemente de GitHub Pages.
+
+El APK de prueba usa una firma de depuración que puede cambiar entre compilaciones. Si vas a reinstalar, exportá primero tus favoritas a JSON. La web y el APK guardan las preferencias por separado.
+
 ## Desarrollo y despliegue
 ```bash
 npm install

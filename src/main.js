@@ -1,4 +1,8 @@
 import { setupSound } from './soundPanel.js';
+import '@fontsource-variable/syne';
+import '@fontsource-variable/dm-sans';
+import '@fontsource-variable/dm-sans/wght-italic.css';
+import '@fontsource-variable/jetbrains-mono';
 import './styles.css';
 import {
   FEATURED_COUNTRIES,
@@ -1467,8 +1471,21 @@ async function init() {
     state.tunerInView = false;
   }
 
-  // Start loading stations immediately while fetching global stats & extra mirrors in parallel
+  if (isNativeCapacitorApp() && !navigator.onLine) {
+    switchView('local');
+    el.globalStats.textContent = 'SIN CONEXIÓN · MÚSICA LOCAL';
+    showToast('Podés escuchar tus archivos. Las radios necesitan internet.');
+    window.addEventListener('online', () => {
+      if (state.view === 'explore') loadExploreStations(true);
+      loadDirectoryInfo();
+    }, { once: true });
+    return;
+  }
   loadExploreStations(true);
+  await loadDirectoryInfo();
+}
+
+async function loadDirectoryInfo() {
   discoverMirrors();
 
   try {

@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.1] - 2026-12-16
+
+- El APK abre **Local** al iniciar sin conexión. Al recuperar internet, el directorio vuelve a estar disponible sin interrumpir tu música.
+- Las tipografías se incluyen en la aplicación y la web. El inicio ya no consulta Google Fonts.
+- La compilación comprueba que el APK contenga los archivos de la aplicación y arranque desde ellos. El paquete de descarga incluye una suma SHA-256 para verificar la copia.
+- GitHub Pages y la compilación para Android siguen funcionando por separado.
+
 ## [1.5.0] - 2026-12-16
 
 ### Añadido

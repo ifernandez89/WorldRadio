@@ -18,9 +18,9 @@
   --text-secondary: #989fae;
   --text-muted: #666e7d;
 
-  --font-display: 'Syne', sans-serif;
-  --font-body: 'DM Sans', sans-serif;
-  --font-mono: 'JetBrains Mono', monospace;
+  --font-display: 'Syne Variable', sans-serif;
+  --font-body: 'DM Sans Variable', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', monospace;
 
   --radius-sm: 8px;
   --radius-md: 14px;

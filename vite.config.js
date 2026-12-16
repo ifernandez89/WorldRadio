@@ -1,7 +1,20 @@
 import { defineConfig } from 'vite';
+import { readFileSync } from 'node:fs';
 
 export default defineConfig({
   base: './',
+  plugins: [{
+    name: 'bundle-font-licenses',
+    generateBundle() {
+      for (const font of ['syne', 'dm-sans', 'jetbrains-mono']) {
+        this.emitFile({
+          type: 'asset',
+          fileName: `licenses/${font}.txt`,
+          source: readFileSync(`node_modules/@fontsource-variable/${font}/LICENSE`),
+        });
+      }
+    },
+  }],
   build: {
     outDir: 'dist',
     assetsDir: 'assets',
