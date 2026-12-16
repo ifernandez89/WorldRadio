@@ -1,0 +1,165 @@
+name: Build Android APK
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Setup Android SDK (preinstalled on ubuntu-latest)
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(ls -d "$SDK_ROOT"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | sort -V | tail -n 1)"
+          echo "Using sdkmanager: $SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null 2>&1 || true
+          "$SDKMANAGER" --install "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build web bundle
+        run: npm run build
+
+      - name: Generate Android project (Capacitor)
+        run: npx cap add android
+
+      - name: Configure Android cleartext HTTP radio support
+        run: |
+          MANIFEST="android/app/src/main/AndroidManifest.xml"
+          if ! grep -q 'usesCleartextTraffic' "$MANIFEST"; then
+            sed -i 's/<application\b/<application android:usesCleartextTraffic="true"/' "$MANIFEST"
+          fi
+
+      - name: Apply WorldRadio launcher icons and dark background
+        run: |
+          set -e
+          RES="android/app/src/main/res"
+          cat > "$RES/values/ic_launcher_background.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <resources>
+              <color name="ic_launcher_background">#0A0B0D</color>
+          </resources>
+          EOF
+
+          # Remove default Capacitor launcher drawables so adaptive icons render cleanly
+          rm -f "$RES"/drawable*/ic_launcher_foreground.* "$RES"/drawable*/ic_launcher_background.*
+          mkdir -p "$RES/mipmap-anydpi-v26"
+          cat > "$RES/mipmap-anydpi-v26/ic_launcher.xml" <<'EOF'
+          <?xml version="1.0" encoding="utf-8"?>
+          <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+              <background android:drawable="@color/ic_launcher_background"/>
+              <foreground android:drawable="@mipmap/ic_launcher_foreground"/>
+          </adaptive-icon>
+          EOF
+          cp "$RES/mipmap-anydpi-v26/ic_launcher.xml" "$RES/mipmap-anydpi-v26/ic_launcher_round.xml"
+
+          python3 -c "import PIL" 2>/dev/null || (sudo apt-get update -qq && sudo apt-get install -y -qq python3-pil)
+          python3 - <<'PY'
+          from PIL import Image
+          import os
+
+          res = "android/app/src/main/res"
+          std = Image.open("public/icons/icon-512.png").convert("RGBA")
+          mask = Image.open("public/icons/icon-maskable-512.png").convert("RGBA")
+
+          densities = {
+              "mipmap-mdpi": (48, 108),
+              "mipmap-hdpi": (72, 162),
+              "mipmap-xhdpi": (96, 216),
+              "mipmap-xxhdpi": (144, 324),
+              "mipmap-xxxhdpi": (192, 432),
+          }
+
+          for folder, (legacy_px, fg_px) in densities.items():
+              d = os.path.join(res, folder)
+              os.makedirs(d, exist_ok=True)
+              std.resize((legacy_px, legacy_px), Image.Resampling.LANCZOS).save(os.path.join(d, "ic_launcher.png"))
+              std.resize((legacy_px, legacy_px), Image.Resampling.LANCZOS).save(os.path.join(d, "ic_launcher_round.png"))
+              mask.resize((fg_px, fg_px), Image.Resampling.LANCZOS).save(os.path.join(d, "ic_launcher_foreground.png"))
+          print("Applied all WorldRadio Android launcher icons successfully.")
+          PY
+
+      - name: Set Android app version from package.json
+        run: |
+          VER="$(node -p "require('./package.json').version")"
+          CODE="$(node -e "const [a=0,b=0,c=0]=require('./package.json').version.split('.').map(Number); console.log(a*10000+b*100+c)")"
+          echo "Setting Android versionName=$VER versionCode=$CODE"
+          sed -i "s/versionCode [0-9]\+/versionCode $CODE/" android/app/build.gradle
+          sed -i "s/versionName \"[^\"]*\"/versionName \"$VER\"/" android/app/build.gradle
+
+      - name: Sync Capacitor assets
+        run: npx cap sync android
+
+      - name: Setup Gradle cache
+        uses: gradle/actions/setup-gradle@v4
+
+      - name: Configure Google Maven Central mirror (avoid 429 rate-limit)
+        run: |
+          mkdir -p ~/.gradle/init.d
+          cat > ~/.gradle/init.d/maven-mirror.gradle <<'EOF'
+          def mirrorUrl = "https://maven-central.storage-download.googleapis.com/maven2"
+
+          def rewriteRepo = { repo ->
+              if (repo instanceof MavenArtifactRepository) {
+                  def u = repo.url.toString()
+                  if (u.contains("repo.maven.apache.org/maven2") || u.contains("repo1.maven.org/maven2")) {
+                      repo.setUrl(mirrorUrl)
+                  }
+              }
+          }
+
+          gradle.settingsEvaluated { settings ->
+              settings.pluginManagement.repositories.all(rewriteRepo)
+              settings.dependencyResolutionManagement.repositories.all(rewriteRepo)
+          }
+
+          gradle.projectsLoaded {
+              rootProject.allprojects { proj ->
+                  proj.buildscript.repositories.all(rewriteRepo)
+                  proj.repositories.all(rewriteRepo)
+              }
+          }
+          EOF
+
+      - name: Build Debug APK
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleDebug --no-daemon
+
+      - name: Prepare APK artifact
+        run: |
+          mkdir -p release-apk
+          cp android/app/build/outputs/apk/debug/app-debug.apk release-apk/WorldRadio.apk
+          ls -lh release-apk/WorldRadio.apk
+
+      - name: Upload WorldRadio.apk
+        uses: actions/upload-artifact@v4
+        with:
+          name: WorldRadio-APK
+          path: release-apk/WorldRadio.apk
+          retention-days: 30

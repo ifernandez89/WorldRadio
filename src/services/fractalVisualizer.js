@@ -475,6 +475,8 @@ export class FractalVisualizer {
     hudSub,
     btnNextScene,
     btnClose,
+    getAudioMetrics,
+    onAudioMetrics,
     onFullscreenChange,
   } = {}) {
     this.container = container;
@@ -483,6 +485,8 @@ export class FractalVisualizer {
     this.hudSub = hudSub || null;
     this.btnNextScene = btnNextScene || null;
     this.btnClose = btnClose || null;
+    this.getAudioMetrics = getAudioMetrics || null;
+    this.onAudioMetrics = onAudioMetrics || null;
     this.onFullscreenChange = onFullscreenChange || (() => {});
 
     this.gl = null;
@@ -512,10 +516,13 @@ export class FractalVisualizer {
     this._transitioning = false;
     this._sceneAge = 0;
 
+    this._mode = 'radio';
     this._status = 'idle';
     this._volume = 0.85;
     this._muted = false;
     this._station = null;
+    this._localTrack = null;
+    this._activeMediaId = null;
     this._profile = computeStationProfile(null);
 
     this._isMobileGpu = detectMobileGpu();
@@ -802,27 +809,35 @@ export class FractalVisualizer {
     this.transitionToScene(current + step);
   }
 
-  setPlaybackState({ status, station, volume, muted } = {}) {
+  setPlaybackState({ mode, status, station, localTrack, volume, muted } = {}) {
+    if (mode) this._mode = mode;
     if (status) this._status = status;
     if (typeof volume === 'number') this._volume = volume;
     if (typeof muted === 'boolean') this._muted = muted;
 
-    const prevUuid = this._station?.stationuuid || null;
-    const nextUuid = station?.stationuuid || null;
+    this._station = station || null;
+    this._localTrack = localTrack || null;
 
-    if (station && nextUuid !== prevUuid) {
-      this._station = station;
-      this._profile = computeStationProfile(station);
+    const media = this._mode === 'local' ? this._localTrack : this._station;
+    const nextId = this._mode === 'local' ? media?.id || null : media?.stationuuid || null;
 
-      // Smoothly crossfade to a different visual blend whenever the station changes
+    if (media && nextId !== this._activeMediaId) {
+      this._activeMediaId = nextId;
+      this._profile = computeStationProfile(
+        this._mode === 'local'
+          ? { stationuuid: media.id, name: media.name, tags: media.artist || '' }
+          : media
+      );
+
+      // Smoothly crossfade to a different visual blend whenever the station or local track changes
       const current = this._transitioning ? this._sceneB : this._sceneA;
       let target = this._profile.preferredScene;
       if (target === current) {
         target = (current + 1) % VISUAL_SCENES.length;
       }
       this.transitionToScene(target);
-    } else if (!station) {
-      this._station = null;
+    } else if (!media) {
+      this._activeMediaId = null;
     }
 
     if (this.container) {
@@ -833,15 +848,21 @@ export class FractalVisualizer {
 
   _updateHudText() {
     const scene = this.getActiveScene();
+    const activeName =
+      this._mode === 'local'
+        ? this._localTrack?.name || 'Reproductor Local'
+        : this._station?.name || 'WorldRadio';
     if (this.hudTitle) {
-      this.hudTitle.textContent = this._station?.name || 'WorldRadio';
+      this.hudTitle.textContent = activeName;
     }
     if (this.hudSub) {
       const statusText =
         this._status === 'playing'
-          ? 'EN VIVO'
+          ? this._mode === 'local'
+            ? 'LOCAL · FFT'
+            : 'EN VIVO'
           : this._status === 'loading'
-            ? 'SINTONIZANDO...'
+            ? 'CARGANDO...'
             : this._status === 'paused'
               ? 'EN PAUSA'
               : 'EN ESPERA';
@@ -1017,21 +1038,37 @@ export class FractalVisualizer {
     this._simTime += dt * speed;
 
     const { bpm, energy: genreEnergy, seed, hueOffset } = this._profile;
-    const beatPhase = (this._simTime * bpm) / 60.0;
-    const kick = Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 6.0);
-    const barSwell = 0.5 + 0.5 * Math.sin(this._simTime * 0.42 + seed * 6.283);
+    const fft = this.getAudioMetrics ? this.getAudioMetrics() : null;
+    if (this.onAudioMetrics) {
+      this.onAudioMetrics(fft);
+    }
+
+    let targetBass;
+    let targetEnergy;
     const phraseLull = 0.5 + 0.5 * Math.sin(this._simTime * 0.16 + seed * 12.56);
-    const shimmer = 0.5 + 0.5 * Math.sin(this._simTime * 3.1 + Math.cos(this._simTime * 1.7));
 
-    const targetBass = isPlaying ? (0.35 + 0.65 * kick) * genreEnergy * volScale : 0.08 * barSwell;
-    const targetEnergy = isPlaying
-      ? (0.28 + 0.48 * barSwell + 0.24 * shimmer) * genreEnergy * volScale
-      : isLoading
-        ? 0.25 + 0.15 * shimmer
-        : 0.12;
+    if (fft) {
+      // Authentic real-time FFT reactivity from local audio files!
+      targetBass = Math.min(1.25, fft.bass * 1.45);
+      targetEnergy = Math.min(1.15, fft.energy * 1.3 + fft.treble * 0.25);
+    } else {
+      const beatPhase = (this._simTime * bpm) / 60.0;
+      const kick = Math.pow(Math.max(0, Math.sin(beatPhase * Math.PI)), 6.0);
+      const barSwell = 0.5 + 0.5 * Math.sin(this._simTime * 0.42 + seed * 6.283);
+      const shimmer = 0.5 + 0.5 * Math.sin(this._simTime * 3.1 + Math.cos(this._simTime * 1.7));
 
-    this._smoothBass += (targetBass - this._smoothBass) * (1 - Math.pow(0.02, dt * 4));
-    this._smoothEnergy += (targetEnergy - this._smoothEnergy) * (1 - Math.pow(0.08, dt * 3));
+      targetBass = isPlaying ? (0.35 + 0.65 * kick) * genreEnergy * volScale : 0.08 * barSwell;
+      targetEnergy = isPlaying
+        ? (0.28 + 0.48 * barSwell + 0.24 * shimmer) * genreEnergy * volScale
+        : isLoading
+          ? 0.25 + 0.15 * shimmer
+          : 0.12;
+    }
+
+    const bassSmooth = fft ? 1 - Math.pow(0.005, dt * 6) : 1 - Math.pow(0.02, dt * 4);
+    const energySmooth = fft ? 1 - Math.pow(0.02, dt * 5) : 1 - Math.pow(0.08, dt * 3);
+    this._smoothBass += (targetBass - this._smoothBass) * bassSmooth;
+    this._smoothEnergy += (targetEnergy - this._smoothEnergy) * energySmooth;
 
     this._tunnelRot += dt * (0.14 + 0.32 * this._smoothEnergy) * Math.sin(this._simTime * 0.13 + 0.8);
     this._tunnelScroll += dt * (0.12 + 0.42 * this._smoothPlay + 0.26 * this._smoothBass);

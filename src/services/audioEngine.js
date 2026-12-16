@@ -9,26 +9,50 @@ async function loadHls() {
   return hlsModulePromise;
 }
 
+export function isNativeCapacitorApp() {
+  return Boolean(window.Capacitor?.isNativePlatform?.());
+}
+
 export class RadioAudioEngine {
-  constructor({ onStateChange, onError, onTimerTick } = {}) {
+  constructor({ onStateChange, onError, onTimerTick, onTimeUpdate, onTrackEnded } = {}) {
+    // 1) Dedicated element for online radio streams
+    // IMPORTANT: Do NOT set audio.crossOrigin = 'anonymous' so non-CORS Icecast/Shoutcast streams still play on mobile & desktop!
     this.audio = document.createElement('audio');
     this.audio.id = 'worldradio-audio';
     this.audio.preload = 'none';
     this.audio.playsInline = true;
     this.audio.hidden = true;
     document.body.appendChild(this.audio);
-    // IMPORTANT: Do NOT set audio.crossOrigin = 'anonymous' so non-CORS Icecast/Shoutcast streams still play on mobile & desktop!
+
+    // 2) Dedicated element for local files (blob: URLs -> zero CORS issues -> full Web Audio FFT!)
+    this.localAudio = document.createElement('audio');
+    this.localAudio.id = 'worldradio-local-audio';
+    this.localAudio.preload = 'metadata';
+    this.localAudio.playsInline = true;
+    this.localAudio.hidden = true;
+    document.body.appendChild(this.localAudio);
 
     this.hls = null;
+    this.mode = 'radio'; // 'radio' | 'local'
     this.currentStation = null;
+    this.currentLocalTrack = null;
     this.status = 'idle'; // 'idle' | 'loading' | 'playing' | 'paused' | 'error'
     this.volume = 0.85;
     this.muted = false;
     this.audio.volume = this.volume;
+    this.localAudio.volume = this.volume;
+
+    // Web Audio API FFT analyzer (exclusively bound to localAudio)
+    this._audioCtx = null;
+    this._analyser = null;
+    this._localSource = null;
+    this._freqData = null;
 
     this.onStateChange = onStateChange || (() => {});
     this.onError = onError || (() => {});
     this.onTimerTick = onTimerTick || (() => {});
+    this.onTimeUpdate = onTimeUpdate || (() => {});
+    this.onTrackEnded = onTrackEnded || (() => {});
 
     this._watchdog = null;
     this._playSeq = 0;
@@ -36,22 +60,26 @@ export class RadioAudioEngine {
     this._sleepEndsAt = null;
 
     this._bindAudioEvents();
+    this._bindLocalAudioEvents();
   }
 
   _bindAudioEvents() {
     this.audio.addEventListener('playing', () => {
+      if (this.mode !== 'radio') return;
       this._clearWatchdog();
       this._setStatus('playing');
       this._updateMediaSessionState('playing');
     });
 
     this.audio.addEventListener('waiting', () => {
+      if (this.mode !== 'radio') return;
       if (this.currentStation && this.status !== 'paused') {
         this._setStatus('loading');
       }
     });
 
     this.audio.addEventListener('pause', () => {
+      if (this.mode !== 'radio') return;
       this._clearWatchdog();
       if (this.status !== 'idle' && this.status !== 'error') {
         this._setStatus('paused');
@@ -60,17 +88,140 @@ export class RadioAudioEngine {
     });
 
     this.audio.addEventListener('error', () => {
+      if (this.mode !== 'radio') return;
       this._clearWatchdog();
       if (!this.currentStation) return;
       this._handleStreamFailure('No se pudo conectar con esta emisora. Puede estar caída o bloqueada por CORS/HTTPS.');
     });
   }
 
+  _bindLocalAudioEvents() {
+    this.localAudio.addEventListener('playing', () => {
+      if (this.mode !== 'local') return;
+      this._setStatus('playing');
+      this._updateMediaSessionState('playing');
+    });
+
+    this.localAudio.addEventListener('waiting', () => {
+      if (this.mode !== 'local') return;
+      if (this.currentLocalTrack && this.status !== 'paused') {
+        this._setStatus('loading');
+      }
+    });
+
+    this.localAudio.addEventListener('pause', () => {
+      if (this.mode !== 'local') return;
+      if (!this.localAudio.ended && this.status !== 'idle' && this.status !== 'error') {
+        this._setStatus('paused');
+        this._updateMediaSessionState('paused');
+      }
+    });
+
+    this.localAudio.addEventListener('loadedmetadata', () => {
+      if (this.mode !== 'local' || !this.currentLocalTrack) return;
+      const dur = this.localAudio.duration;
+      if (Number.isFinite(dur) && dur > 0) {
+        this.currentLocalTrack.duration = dur;
+      }
+      this.onTimeUpdate({
+        currentTime: this.localAudio.currentTime || 0,
+        duration: Number.isFinite(dur) ? dur : 0,
+        track: this.currentLocalTrack,
+      });
+    });
+
+    this.localAudio.addEventListener('timeupdate', () => {
+      if (this.mode !== 'local' || !this.currentLocalTrack) return;
+      const dur = this.localAudio.duration;
+      this.onTimeUpdate({
+        currentTime: this.localAudio.currentTime || 0,
+        duration: Number.isFinite(dur) ? dur : this.currentLocalTrack.duration || 0,
+        track: this.currentLocalTrack,
+      });
+    });
+
+    this.localAudio.addEventListener('ended', () => {
+      if (this.mode !== 'local') return;
+      this.onTrackEnded(this.currentLocalTrack);
+    });
+
+    this.localAudio.addEventListener('error', () => {
+      if (this.mode !== 'local' || !this.currentLocalTrack) return;
+      this._setStatus('error', 'No se pudo reproducir este archivo de audio.');
+      this.onError('El formato de este archivo no es compatible con el navegador.', this.currentLocalTrack);
+    });
+  }
+
+  _ensureLocalAnalyser() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return;
+
+    if (!this._audioCtx) {
+      try {
+        this._audioCtx = new AudioCtx();
+        this._analyser = this._audioCtx.createAnalyser();
+        this._analyser.fftSize = 256;
+        this._analyser.smoothingTimeConstant = 0.78;
+        this._localSource = this._audioCtx.createMediaElementSource(this.localAudio);
+        this._localSource.connect(this._analyser);
+        this._analyser.connect(this._audioCtx.destination);
+        this._freqData = new Uint8Array(this._analyser.frequencyBinCount);
+      } catch {
+        this._analyser = null;
+      }
+    }
+
+    if (this._audioCtx && this._audioCtx.state === 'suspended') {
+      this._audioCtx.resume().catch(() => {});
+    }
+  }
+
+  // Real-time FFT spectrum metrics (returns null during online radio so visualizer uses procedural fallback)
+  getAudioMetrics() {
+    if (this.mode !== 'local' || this.status !== 'playing' || !this._analyser || !this._freqData) {
+      return null;
+    }
+
+    this._analyser.getByteFrequencyData(this._freqData);
+    const data = this._freqData;
+    const len = data.length; // 128 bins
+
+    let bassSum = 0;
+    const bassEnd = Math.min(10, len);
+    for (let i = 0; i < bassEnd; i++) bassSum += data[i];
+    const bass = bassSum / (bassEnd * 255);
+
+    let midSum = 0;
+    const midEnd = Math.min(44, len);
+    for (let i = bassEnd; i < midEnd; i++) midSum += data[i];
+    const mid = midSum / ((midEnd - bassEnd) * 255);
+
+    let trebleSum = 0;
+    const trebleEnd = Math.min(104, len);
+    for (let i = midEnd; i < trebleEnd; i++) trebleSum += data[i];
+    const treble = trebleSum / ((trebleEnd - midEnd) * 255);
+
+    // 20 logarithmic-ish bands for the dial VU meter
+    const bars = new Float32Array(20);
+    for (let b = 0; b < 20; b++) {
+      const start = Math.floor(Math.pow(b / 20, 1.45) * 90);
+      const end = Math.max(start + 1, Math.floor(Math.pow((b + 1) / 20, 1.45) * 90));
+      let sum = 0;
+      for (let i = start; i < end && i < len; i++) sum += data[i];
+      bars[b] = sum / ((end - start) * 255);
+    }
+
+    const energy = Math.min(1, bass * 0.5 + mid * 0.35 + treble * 0.25);
+    return { bass, mid, treble, energy, bars };
+  }
+
   _setStatus(status, detail = '') {
     this.status = status;
     this.onStateChange({
+      mode: this.mode,
       status: this.status,
-      station: this.currentStation,
+      station: this.mode === 'radio' ? this.currentStation : null,
+      localTrack: this.mode === 'local' ? this.currentLocalTrack : null,
       volume: this.volume,
       muted: this.muted,
       detail,
@@ -102,6 +253,14 @@ export class RadioAudioEngine {
     this.onError(message, this.currentStation);
   }
 
+  _stopLocalOnly() {
+    try {
+      this.localAudio.pause();
+    } catch {
+      // ignore
+    }
+  }
+
   async play(station) {
     if (!station) return;
     const streamUrl = station.url_resolved || station.url;
@@ -110,14 +269,23 @@ export class RadioAudioEngine {
       return;
     }
 
-    // Warn immediately on mixed content if page is HTTPS and stream is HTTP
-    if (window.location.protocol === 'https:' && streamUrl.startsWith('http://')) {
+    // Warn on mixed content in HTTPS browsers (Native Capacitor APK allows cleartext HTTP streams!)
+    if (
+      !isNativeCapacitorApp() &&
+      window.location.protocol === 'https:' &&
+      streamUrl.startsWith('http://')
+    ) {
+      this.mode = 'radio';
       this.currentStation = station;
-      this._handleStreamFailure('Esta emisora transmite en HTTP sin cifrar y el navegador móvil la bloquea en HTTPS. Probá otra emisora.');
+      this._handleStreamFailure(
+        'Esta emisora transmite en HTTP sin cifrar y el navegador móvil la bloquea en HTTPS. Probá otra emisora.'
+      );
       return;
     }
 
     const seq = ++this._playSeq;
+    this.mode = 'radio';
+    this._stopLocalOnly();
     this._clearWatchdog();
     this._destroyHls();
 
@@ -134,7 +302,6 @@ export class RadioAudioEngine {
     this._updateMediaSessionMetadata(station);
     reportStationClick(station.stationuuid);
 
-    // 13-second connection watchdog
     this._watchdog = setTimeout(() => {
       if (seq !== this._playSeq) return;
       if (this.status === 'loading') {
@@ -143,9 +310,7 @@ export class RadioAudioEngine {
       }
     }, 13000);
 
-    const isHls =
-      Boolean(station.hls) ||
-      streamUrl.toLowerCase().includes('.m3u8');
+    const isHls = Boolean(station.hls) || streamUrl.toLowerCase().includes('.m3u8');
 
     try {
       if (isHls) {
@@ -186,14 +351,88 @@ export class RadioAudioEngine {
     }
   }
 
+  async playLocal(track) {
+    if (!track || !track.objectUrl) return;
+    const seq = ++this._playSeq;
+    this.mode = 'local';
+    this._clearWatchdog();
+    this.stopAudioOnly();
+    this._ensureLocalAnalyser();
+
+    this.currentLocalTrack = track;
+    this._setStatus('loading', 'Cargando archivo local...');
+    this._updateLocalMediaSessionMetadata(track);
+
+    try {
+      if (this.localAudio.src !== track.objectUrl) {
+        this.localAudio.src = track.objectUrl;
+        this.localAudio.currentTime = 0;
+        this.localAudio.load();
+      }
+      this.localAudio.volume = this.volume;
+      this.localAudio.muted = this.muted;
+      await this.localAudio.play();
+      if (seq !== this._playSeq) return;
+    } catch (err) {
+      if (seq !== this._playSeq) return;
+      this._setStatus('error', this._formatPlayError(err));
+      this.onError(this._formatPlayError(err), track);
+    }
+  }
+
+  seekLocal(seconds) {
+    if (this.mode !== 'local' || !this.currentLocalTrack) return;
+    const dur = this.localAudio.duration;
+    if (!Number.isFinite(dur) || dur <= 0) return;
+    const clamped = Math.max(0, Math.min(dur, Number(seconds)));
+    this.localAudio.currentTime = clamped;
+    this.onTimeUpdate({
+      currentTime: clamped,
+      duration: dur,
+      track: this.currentLocalTrack,
+    });
+  }
+
+  clearLocalPlayback() {
+    this._stopLocalOnly();
+    try {
+      this.localAudio.removeAttribute('src');
+      this.localAudio.load();
+    } catch {
+      // ignore
+    }
+    this.currentLocalTrack = null;
+    if (this.mode === 'local') {
+      this.status = 'idle';
+      this._setStatus('idle');
+    }
+  }
+
   _formatPlayError(err) {
     if (err?.name === 'NotAllowedError') {
       return 'El navegador pidió un toque manual para iniciar el audio. Tocá Play de nuevo.';
     }
-    return 'No se pudo reproducir esta emisora. Probá otra similar.';
+    return this.mode === 'local'
+      ? 'No se pudo reproducir este archivo de audio.'
+      : 'No se pudo reproducir esta emisora. Probá otra similar.';
   }
 
   async togglePlayPause() {
+    if (this.mode === 'local') {
+      if (!this.currentLocalTrack) return;
+      if (this.status === 'playing' || this.status === 'loading') {
+        this.pause();
+      } else {
+        this._ensureLocalAnalyser();
+        try {
+          await this.localAudio.play();
+        } catch (err) {
+          this._setStatus('error', this._formatPlayError(err));
+        }
+      }
+      return;
+    }
+
     if (!this.currentStation) return;
     if (this.status === 'playing' || this.status === 'loading') {
       this.pause();
@@ -206,7 +445,11 @@ export class RadioAudioEngine {
   pause() {
     this._playSeq++;
     this._clearWatchdog();
-    this.stopAudioOnly();
+    if (this.mode === 'local') {
+      this._stopLocalOnly();
+    } else {
+      this.stopAudioOnly();
+    }
     this._setStatus('paused');
     this._updateMediaSessionState('paused');
   }
@@ -228,12 +471,15 @@ export class RadioAudioEngine {
     this.muted = clamped === 0;
     this.audio.volume = clamped;
     this.audio.muted = this.muted;
+    this.localAudio.volume = clamped;
+    this.localAudio.muted = this.muted;
     this._setStatus(this.status);
   }
 
   toggleMute() {
     this.muted = !this.muted;
     this.audio.muted = this.muted;
+    this.localAudio.muted = this.muted;
     this._setStatus(this.status);
   }
 
@@ -300,6 +546,23 @@ export class RadioAudioEngine {
         artist: metaInfo || 'WorldRadio en vivo',
         album: 'WorldRadio — Sintonizador Mundial',
         artwork,
+      });
+    } catch {
+      // ignore
+    }
+  }
+
+  _updateLocalMediaSessionMetadata(track) {
+    if (!('mediaSession' in navigator) || typeof MediaMetadata === 'undefined') return;
+    try {
+      navigator.mediaSession.metadata = new MediaMetadata({
+        title: track.name,
+        artist: track.artist || 'Archivo local',
+        album: track.folder || 'WorldRadio · Reproductor Local',
+        artwork: [
+          { src: './icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+          { src: './icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+        ],
       });
     } catch {
       // ignore

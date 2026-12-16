@@ -2,6 +2,21 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.3.0] - 2026-12-16
+
+### Añadido
+- **Nueva pestaña «Local» (Reproductor de archivos locales para PC y microSD en móvil):**
+  - Carga de múltiples archivos (`MP3`, `FLAC`, `OGG`, `OPUS`, `WAV`, `M4A`, `AAC`) o carpetas completas, con soporte de arrastrar y soltar (*drag & drop*) en escritorio y selector nativo de almacenamiento / microSD en Android.
+  - Lista de reproducción local con orden natural, filtro rápido, modos **Aleatorio** y **Repetir** (`Off` / `Lista` / `Tema`), barra de progreso (*seek*) con tiempos y controles en pantalla de bloqueo (`MediaSession`).
+  - **Análisis de audio real (FFT con Web Audio API `AnalyserNode`)** conectado exclusivamente al canal local (sin tocar ni afectar el streaming CORS-safe de radios online): el visualizador WebGL de 5 mezclas y las 20 barras del vúmetro reaccionan ahora en tiempo real a los graves, medios y agudos reales de cada canción, cambiando de efecto suavemente entre pista y pista.
+- **Generación automática de APK instalable para Android (`WorldRadio.apk`) siguiendo la arquitectura de WorldTV:**
+  - Configuración de **Capacitor 6** (`capacitor.config.json`) empaquetando `dist/` para funcionamiento 100% autónomo y offline (sin depender de GitHub Pages).
+  - Workflow `.github/workflows/build-apk.yml` que genera el proyecto Android al vuelo, aplica los íconos adaptativos de WorldRadio (`#0A0B0D`), habilita soporte para emisoras HTTP (`usesCleartextTraffic` + `allowMixedContent`), toma la versión automáticamente desde `package.json`, usa mirror de Google Maven Central y publica el artifact descargable `WorldRadio-APK`.
+
+### Cambiado
+- Actualizada la configuración de Vite (`manualChunks` para `hls.js`) y `.gitignore` (`android/`, `release-apk/`).
+- Actualizada la versión de caché del Service Worker (`worldradio-shell-v6`).
+
 ## [1.2.1] - 2026-12-16
 
 ### Mejorado

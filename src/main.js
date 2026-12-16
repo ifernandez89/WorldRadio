@@ -13,8 +13,14 @@ import {
   fetchRandomStation,
   searchStations,
 } from './services/radioApi.js';
-import { RadioAudioEngine } from './services/audioEngine.js';
+import { RadioAudioEngine, isNativeCapacitorApp } from './services/audioEngine.js';
 import { FractalVisualizer } from './services/fractalVisualizer.js';
+import {
+  createLocalTracks,
+  formatFileSize,
+  formatTime,
+  revokeLocalTrack,
+} from './services/localLibrary.js';
 import {
   clearRecent,
   getFavorites,
@@ -31,7 +37,7 @@ import {
 const prefs = getPrefs();
 
 const state = {
-  view: 'explore', // 'explore' | 'favorites' | 'recent'
+  view: 'explore', // 'explore' | 'favorites' | 'recent' | 'local'
   country: '',
   genreTag: '',
   genreId: '',
@@ -43,7 +49,14 @@ const state = {
   hasMore: false,
   isLoading: false,
   allCountries: [],
+  playbackMode: 'radio', // 'radio' | 'local'
   currentStation: null,
+  currentLocalTrack: null,
+  localTracks: [],
+  localQuery: '',
+  localShuffle: false,
+  localRepeat: 'off', // 'off' | 'all' | 'one'
+  localSeeking: false,
   playerStatus: 'idle',
   tunerInView: true,
   sleepStepIdx: 0,
@@ -56,6 +69,7 @@ const SLEEP_STEPS = [0, 15, 30, 60];
 const el = {
   globalStats: document.getElementById('global-stats'),
   favCount: document.getElementById('fav-count'),
+  localCount: document.getElementById('local-count'),
   navTabs: document.querySelectorAll('.nav-tab'),
   btnInstall: document.getElementById('btn-install'),
   btnRandom: document.getElementById('btn-random'),
@@ -66,6 +80,7 @@ const el = {
   btnSleep: document.getElementById('btn-sleep'),
   sleepLabel: document.getElementById('sleep-label'),
   dialFreq: document.getElementById('dial-freq'),
+  dialUnit: document.getElementById('dial-unit'),
   dialNeedle: document.getElementById('dial-needle'),
   vuMeter: document.getElementById('vu-meter'),
   activeArt: document.getElementById('active-art'),
@@ -84,6 +99,10 @@ const el = {
   fractalFsSub: document.getElementById('fractal-fs-sub'),
   fractalFsNext: document.getElementById('fractal-fs-next'),
   fractalFsClose: document.getElementById('fractal-fs-close'),
+  localSeekRow: document.getElementById('local-seek-row'),
+  seekCurrent: document.getElementById('seek-current'),
+  localSeekSlider: document.getElementById('local-seek-slider'),
+  seekDuration: document.getElementById('seek-duration'),
   tunerError: document.getElementById('tuner-error'),
   tunerErrorMsg: document.getElementById('tuner-error-msg'),
   btnTryNext: document.getElementById('btn-try-next'),
@@ -105,6 +124,20 @@ const el = {
   importFavsInput: document.getElementById('import-favs-input'),
   btnClearRecent: document.getElementById('btn-clear-recent'),
 
+  localPanel: document.getElementById('local-panel'),
+  localSub: document.getElementById('local-sub'),
+  localFilesInput: document.getElementById('local-files-input'),
+  localFolderInput: document.getElementById('local-folder-input'),
+  btnLocalShuffle: document.getElementById('btn-local-shuffle'),
+  btnLocalRepeat: document.getElementById('btn-local-repeat'),
+  btnLocalClear: document.getElementById('btn-local-clear'),
+  localFilterRow: document.getElementById('local-filter-row'),
+  localSearchInput: document.getElementById('local-search-input'),
+  localDropzone: document.getElementById('local-dropzone'),
+  localEmptyState: document.getElementById('local-empty-state'),
+  localTrackList: document.getElementById('local-track-list'),
+
+  resultsBar: document.getElementById('results-bar'),
   resultsSummary: document.getElementById('results-summary'),
   filterBadge: document.getElementById('filter-badge'),
   stationsGrid: document.getElementById('stations-grid'),
@@ -126,28 +159,64 @@ const el = {
   toast: document.getElementById('toast'),
 };
 
-// ==================== FRACTAL VISUALIZER ====================
-const fractalVis = new FractalVisualizer({
-  container: el.fractalVisor,
-  canvas: el.fractalCanvas,
-  hudTitle: el.fractalFsTitle,
-  hudSub: el.fractalFsSub,
-  btnNextScene: el.fractalFsNext,
-  btnClose: el.fractalFsClose,
-});
-
 // ==================== AUDIO ENGINE ====================
+let vuBars = [];
+let vuWasFftLive = false;
+
+function updateVuFromFft(fft) {
+  if (fft && fft.bars && vuBars.length === 20) {
+    if (!vuWasFftLive) {
+      el.vuMeter.classList.add('is-fft-live');
+      vuWasFftLive = true;
+    }
+    for (let i = 0; i < 20; i++) {
+      const h = 4 + Math.round(fft.bars[i] * 26);
+      vuBars[i].style.height = `${h}px`;
+    }
+  } else if (vuWasFftLive) {
+    el.vuMeter.classList.remove('is-fft-live');
+    for (let i = 0; i < vuBars.length; i++) {
+      vuBars[i].style.height = '';
+    }
+    vuWasFftLive = false;
+  }
+}
+
 const engine = new RadioAudioEngine({
-  onStateChange: ({ status, station, volume, muted }) => {
+  onStateChange: ({ mode, status, station, localTrack, volume, muted }) => {
+    state.playbackMode = mode;
     state.playerStatus = status;
-    state.currentStation = station;
-    renderTunerState(status, station, volume, muted);
-    fractalVis.setPlaybackState({ status, station, volume, muted });
+    state.currentStation = mode === 'radio' ? station : null;
+    state.currentLocalTrack = mode === 'local' ? localTrack : null;
+    renderTunerState({ mode, status, station, localTrack, volume, muted });
+    fractalVis.setPlaybackState({ mode, status, station, localTrack, volume, muted });
     syncActiveCards();
+    syncActiveLocalRows();
   },
   onError: (msg) => {
     el.tunerErrorMsg.textContent = msg;
     el.tunerError.hidden = false;
+  },
+  onTimeUpdate: ({ currentTime, duration, track }) => {
+    if (state.playbackMode !== 'local') return;
+    el.seekCurrent.textContent = formatTime(currentTime);
+    el.seekDuration.textContent = formatTime(duration);
+    if (!state.localSeeking && duration > 0) {
+      const ratio = Math.max(0, Math.min(1, currentTime / duration));
+      el.localSeekSlider.value = String(Math.round(ratio * 1000));
+      el.dialNeedle.style.left = `${(6 + ratio * 88).toFixed(1)}%`;
+    }
+    if (track && duration > 0) {
+      const durEl = el.localTrackList.querySelector(
+        `.local-track-row[data-id="${CSS.escape(track.id)}"] .local-track-dur`
+      );
+      if (durEl && durEl.textContent === '—') {
+        durEl.textContent = formatTime(duration);
+      }
+    }
+  },
+  onTrackEnded: () => {
+    handleLocalTrackEnded();
   },
   onTimerTick: (remainingSec) => {
     if (remainingSec <= 0) {
@@ -161,6 +230,18 @@ const engine = new RadioAudioEngine({
     el.sleepLabel.textContent = `${mm}:${ss}`;
     el.btnSleep.classList.add('is-active');
   },
+});
+
+// ==================== FRACTAL VISUALIZER ====================
+const fractalVis = new FractalVisualizer({
+  container: el.fractalVisor,
+  canvas: el.fractalCanvas,
+  hudTitle: el.fractalFsTitle,
+  hudSub: el.fractalFsSub,
+  btnNextScene: el.fractalFsNext,
+  btnClose: el.fractalFsClose,
+  getAudioMetrics: () => engine.getAudioMetrics(),
+  onAudioMetrics: updateVuFromFft,
 });
 
 engine.setVolume(prefs.volume);
@@ -187,6 +268,7 @@ function showToast(message) {
 // ==================== VU METER INIT ====================
 function buildVuMeter() {
   const frag = document.createDocumentFragment();
+  vuBars = [];
   for (let i = 0; i < 20; i++) {
     const bar = document.createElement('span');
     bar.className = 'vu-bar';
@@ -198,6 +280,7 @@ function buildVuMeter() {
     bar.style.setProperty('--max-h', `${maxH}px`);
     bar.style.setProperty('--dur', `${dur}s`);
     bar.style.setProperty('--delay', `${delay}s`);
+    vuBars.push(bar);
     frag.appendChild(bar);
   }
   el.vuMeter.appendChild(frag);
@@ -261,17 +344,26 @@ function renderGenreRack() {
 }
 
 // ==================== RENDER TUNER ====================
-function renderTunerState(status, station, volume, muted) {
+function renderTunerState({ mode = 'radio', status, station, localTrack, volume, muted }) {
   el.tunerDeck.dataset.status = status;
   el.miniPlayer.dataset.status = status;
 
-  const statusLabels = {
-    idle: 'EN ESPERA',
-    loading: 'SINTONIZANDO...',
-    playing: 'EN VIVO · ON AIR',
-    paused: 'EN PAUSA',
-    error: 'SEÑAL INTERRUMPIDA',
-  };
+  const isLocal = mode === 'local';
+  const statusLabels = isLocal
+    ? {
+        idle: 'REPRODUCTOR LOCAL',
+        loading: 'CARGANDO PISTA...',
+        playing: 'LOCAL · FFT EN VIVO',
+        paused: 'LOCAL · EN PAUSA',
+        error: 'ERROR DE ARCHIVO',
+      }
+    : {
+        idle: 'EN ESPERA',
+        loading: 'SINTONIZANDO...',
+        playing: 'EN VIVO · ON AIR',
+        paused: 'EN PAUSA',
+        error: 'SEÑAL INTERRUMPIDA',
+      };
   el.signalLabel.textContent = statusLabels[status] || 'EN ESPERA';
 
   if (status !== 'error') {
@@ -281,6 +373,61 @@ function renderTunerState(status, station, volume, muted) {
   const pct = Math.round((muted ? 0 : volume) * 100);
   el.volPct.textContent = muted ? 'MUTE' : `${pct}%`;
   el.btnMute.classList.toggle('is-muted', muted);
+
+  // LOCAL TRACK MODE
+  if (isLocal) {
+    if (!localTrack) {
+      el.localSeekRow.hidden = true;
+      el.btnPlayMain.disabled = true;
+      el.btnPrev.disabled = true;
+      el.btnNext.disabled = true;
+      el.btnActiveFav.disabled = true;
+      el.miniPlayer.hidden = true;
+      return;
+    }
+
+    const idx = state.localTracks.findIndex((t) => t.id === localTrack.id);
+    const trackNum = idx >= 0 ? String(idx + 1).padStart(2, '0') : '01';
+    el.dialFreq.textContent = trackNum;
+    el.dialUnit.textContent = `/ ${String(Math.max(1, state.localTracks.length)).padStart(2, '0')} TRK`;
+
+    el.activeName.textContent = localTrack.name;
+    el.activeSub.textContent = [
+      localTrack.artist || 'Archivo local',
+      localTrack.codec,
+      formatFileSize(localTrack.size),
+    ]
+      .filter(Boolean)
+      .join('  ·  ');
+
+    el.activeArt.innerHTML = '<span class="art-fallback" aria-hidden="true">🎵</span>';
+
+    const pills = [
+      `<span class="tech-chip">${escapeHtml(localTrack.codec)}</span>`,
+      localTrack.size ? `<span class="tech-chip">${escapeHtml(formatFileSize(localTrack.size))}</span>` : '',
+      `<span class="tech-chip is-mint">AUDIO REAL FFT</span>`,
+    ].filter(Boolean);
+    el.tunerTechPills.innerHTML = pills.join('');
+
+    el.localSeekRow.hidden = false;
+    el.btnPlayMain.disabled = false;
+    el.btnPrev.disabled = state.localTracks.length <= 1;
+    el.btnNext.disabled = state.localTracks.length <= 1;
+    el.btnActiveFav.disabled = true;
+    el.btnActiveFav.classList.remove('is-favorited');
+    el.miniFav.hidden = true;
+
+    el.miniPlayer.hidden = state.tunerInView;
+    el.miniName.textContent = localTrack.name;
+    el.miniSub.textContent = `🎵 ${localTrack.artist || 'Local'} · ${localTrack.codec}`;
+    el.miniPlay.textContent = status === 'playing' || status === 'loading' ? '❚❚' : '▶';
+    return;
+  }
+
+  // ONLINE RADIO MODE
+  el.localSeekRow.hidden = true;
+  el.dialUnit.textContent = 'MHz';
+  el.miniFav.hidden = false;
 
   if (!station) {
     el.btnPlayMain.disabled = true;
@@ -309,7 +456,6 @@ function renderTunerState(status, station, volume, muted) {
 
   renderArtwork(el.activeArt, station, flag);
 
-  // Tech pills
   const pills = [];
   if (station.codec) pills.push(`<span class="tech-chip">${escapeHtml(station.codec)}</span>`);
   if (station.bitrate) pills.push(`<span class="tech-chip">${station.bitrate} KBPS</span>`);
@@ -332,7 +478,6 @@ function renderTunerState(status, station, volume, muted) {
   el.btnActiveFav.classList.toggle('is-favorited', fav);
   el.miniFav.classList.toggle('is-favorited', fav);
 
-  // Update mini player (show only when main tuner deck is scrolled out of view)
   el.miniPlayer.hidden = state.tunerInView;
   el.miniName.textContent = station.name;
   el.miniSub.textContent = `${flag} ${countryName}${station.bitrate ? ` · ${station.bitrate}k` : ''}`;
@@ -569,11 +714,214 @@ function getActivePlaylist() {
 }
 
 function stepStation(delta) {
+  if (state.playbackMode === 'local') {
+    stepLocalTrack(delta);
+    return;
+  }
   const list = getActivePlaylist();
   if (!list.length) return;
   const idx = list.findIndex((s) => s.stationuuid === state.currentStation?.stationuuid);
   const nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
   playStation(list[nextIdx]);
+}
+
+// ==================== LOCAL MUSIC PLAYER ====================
+function updateLocalBadge() {
+  const count = state.localTracks.length;
+  el.localCount.textContent = String(count);
+  el.localCount.hidden = count === 0;
+  el.btnLocalClear.hidden = count === 0;
+  el.localFilterRow.hidden = count < 5;
+  el.localSub.textContent = count
+    ? `${count} ${count === 1 ? 'archivo cargado' : 'archivos cargados'} · Audio real FFT activo`
+    : 'Cargá música desde tu PC o microSD · Audio real FFT para las visualizaciones';
+}
+
+function addLocalFiles(fileList) {
+  const added = createLocalTracks(fileList, state.localTracks);
+  if (added.length === 0) {
+    showToast('No se encontraron archivos de audio nuevos (MP3, FLAC, OGG, WAV, M4A).');
+    return;
+  }
+  const wasEmpty = state.localTracks.length === 0;
+  state.localTracks.push(...added);
+  updateLocalBadge();
+  renderLocalList();
+  showToast(
+    added.length === 1
+      ? `Agregado: ${added[0].name}`
+      : `Se agregaron ${added.length} pistas locales`
+  );
+
+  if (wasEmpty && state.playerStatus !== 'playing') {
+    playLocalTrack(state.localTracks[0]);
+  }
+}
+
+function playLocalTrack(track) {
+  if (!track) return;
+  el.localSeekSlider.value = '0';
+  el.seekCurrent.textContent = '0:00';
+  el.seekDuration.textContent = track.duration > 0 ? formatTime(track.duration) : '0:00';
+  engine.playLocal(track);
+}
+
+function removeLocalTrack(trackId) {
+  const idx = state.localTracks.findIndex((t) => t.id === trackId);
+  if (idx < 0) return;
+  const [removed] = state.localTracks.splice(idx, 1);
+  const wasPlaying = state.currentLocalTrack?.id === trackId;
+
+  if (wasPlaying) {
+    if (state.localTracks.length > 0) {
+      const nextTrack = state.localTracks[Math.min(idx, state.localTracks.length - 1)];
+      playLocalTrack(nextTrack);
+    } else {
+      engine.clearLocalPlayback();
+    }
+  }
+  revokeLocalTrack(removed);
+  updateLocalBadge();
+  renderLocalList();
+}
+
+function clearLocalTracks() {
+  const old = state.localTracks;
+  state.localTracks = [];
+  state.localQuery = '';
+  el.localSearchInput.value = '';
+  engine.clearLocalPlayback();
+  old.forEach(revokeLocalTrack);
+  updateLocalBadge();
+  renderLocalList();
+  showToast('Lista local vaciada');
+}
+
+function stepLocalTrack(delta) {
+  const list = state.localTracks;
+  if (!list.length) return;
+  const idx = list.findIndex((t) => t.id === state.currentLocalTrack?.id);
+  let nextIdx;
+  if (state.localShuffle && delta > 0 && list.length > 1) {
+    do {
+      nextIdx = Math.floor(Math.random() * list.length);
+    } while (nextIdx === idx);
+  } else {
+    nextIdx = idx < 0 ? 0 : (idx + delta + list.length) % list.length;
+  }
+  playLocalTrack(list[nextIdx]);
+}
+
+function handleLocalTrackEnded() {
+  const list = state.localTracks;
+  if (!list.length || !state.currentLocalTrack) return;
+
+  if (state.localRepeat === 'one') {
+    engine.seekLocal(0);
+    engine.playLocal(state.currentLocalTrack);
+    return;
+  }
+
+  const idx = list.findIndex((t) => t.id === state.currentLocalTrack.id);
+  if (state.localShuffle && list.length > 1) {
+    stepLocalTrack(1);
+    return;
+  }
+
+  if (idx >= 0 && idx < list.length - 1) {
+    playLocalTrack(list[idx + 1]);
+  } else if (state.localRepeat === 'all') {
+    playLocalTrack(list[0]);
+  } else {
+    engine.pause();
+  }
+}
+
+function syncActiveLocalRows() {
+  const currId = state.playbackMode === 'local' ? state.currentLocalTrack?.id : null;
+  el.localTrackList.querySelectorAll('.local-track-row').forEach((row) => {
+    const isCurr = Boolean(currId && row.dataset.id === currId);
+    row.classList.toggle('is-current', isCurr);
+    const idxEl = row.querySelector('.local-track-idx');
+    if (idxEl) {
+      idxEl.textContent =
+        isCurr && state.playerStatus === 'playing' ? '▶' : row.dataset.num || '';
+    }
+  });
+}
+
+function renderLocalList() {
+  const hasTracks = state.localTracks.length > 0;
+  el.localEmptyState.hidden = hasTracks;
+  el.localTrackList.hidden = !hasTracks;
+  if (!hasTracks) {
+    el.localTrackList.replaceChildren();
+    return;
+  }
+
+  const q = state.localQuery.trim().toLowerCase();
+  const filtered = q
+    ? state.localTracks.filter(
+        (t) =>
+          t.name.toLowerCase().includes(q) ||
+          t.artist.toLowerCase().includes(q) ||
+          t.folder.toLowerCase().includes(q)
+      )
+    : state.localTracks;
+
+  if (filtered.length === 0) {
+    el.localTrackList.innerHTML =
+      '<div class="empty-state" style="padding:24px"><p>Ninguna pista coincide con ese filtro.</p></div>';
+    return;
+  }
+
+  const frag = document.createDocumentFragment();
+  const currId = state.playbackMode === 'local' ? state.currentLocalTrack?.id : null;
+
+  filtered.forEach((track, i) => {
+    const row = document.createElement('div');
+    row.className = 'local-track-row';
+    row.dataset.id = track.id;
+    const numStr = String(i + 1).padStart(2, '0');
+    row.dataset.num = numStr;
+    row.setAttribute('role', 'button');
+    row.setAttribute('tabindex', '0');
+
+    const isCurr = Boolean(currId && track.id === currId);
+    if (isCurr) row.classList.add('is-current');
+
+    row.innerHTML = `
+      <span class="local-track-idx">${isCurr && state.playerStatus === 'playing' ? '▶' : numStr}</span>
+      <div class="local-track-info">
+        <span class="local-track-title">${escapeHtml(track.name)}</span>
+        <span class="local-track-sub">${escapeHtml(track.artist)}${track.folder && track.folder !== track.artist ? ` · ${escapeHtml(track.folder)}` : ''}</span>
+      </div>
+      <div class="local-track-meta">
+        <span class="meta-pill">${escapeHtml(track.codec)}</span>
+        ${track.size ? `<span class="meta-pill">${escapeHtml(formatFileSize(track.size))}</span>` : ''}
+        <span class="local-track-dur">${track.duration > 0 ? formatTime(track.duration) : '—'}</span>
+      </div>
+      <button type="button" class="local-track-remove" aria-label="Quitar pista" title="Quitar de la lista">×</button>
+    `;
+
+    row.querySelector('.local-track-remove').addEventListener('click', (e) => {
+      e.stopPropagation();
+      removeLocalTrack(track.id);
+    });
+
+    const onSelect = () => playLocalTrack(track);
+    row.addEventListener('click', onSelect);
+    row.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' || e.key === ' ') {
+        e.preventDefault();
+        onSelect();
+      }
+    });
+
+    frag.appendChild(row);
+  });
+
+  el.localTrackList.replaceChildren(frag);
 }
 
 async function tuneRandomStation() {
@@ -731,8 +1079,18 @@ function switchView(view) {
     t.setAttribute('aria-pressed', String(active));
   });
 
+  const isLocalView = view === 'local';
   el.controlsPanel.hidden = view !== 'explore';
-  el.collectionBar.hidden = view === 'explore';
+  el.collectionBar.hidden = view === 'explore' || isLocalView;
+  el.localPanel.hidden = !isLocalView;
+  el.resultsBar.hidden = isLocalView;
+  el.stationsGrid.hidden = isLocalView;
+  if (isLocalView) {
+    el.loadMoreWrap.hidden = true;
+    updateLocalBadge();
+    renderLocalList();
+    return;
+  }
 
   if (view === 'explore') {
     if (state.stations.length === 0) {
@@ -933,6 +1291,82 @@ function bindEvents() {
     showToast('Historial borrado');
   });
 
+  // Local player events
+  el.localFilesInput.addEventListener('change', (e) => {
+    if (e.target.files?.length) addLocalFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  el.localFolderInput.addEventListener('change', (e) => {
+    if (e.target.files?.length) addLocalFiles(e.target.files);
+    e.target.value = '';
+  });
+
+  el.btnLocalShuffle.addEventListener('click', () => {
+    state.localShuffle = !state.localShuffle;
+    el.btnLocalShuffle.classList.toggle('is-active', state.localShuffle);
+    el.btnLocalShuffle.setAttribute('aria-pressed', String(state.localShuffle));
+    showToast(state.localShuffle ? 'Modo aleatorio activado' : 'Modo aleatorio desactivado');
+  });
+
+  const REPEAT_MODES = ['off', 'all', 'one'];
+  const REPEAT_LABELS = { off: 'Repetir: Off', all: 'Repetir: Lista', one: 'Repetir: Tema' };
+  el.btnLocalRepeat.addEventListener('click', () => {
+    const nextIdx = (REPEAT_MODES.indexOf(state.localRepeat) + 1) % REPEAT_MODES.length;
+    state.localRepeat = REPEAT_MODES[nextIdx];
+    el.btnLocalRepeat.textContent = REPEAT_LABELS[state.localRepeat];
+    el.btnLocalRepeat.classList.toggle('is-active', state.localRepeat !== 'off');
+  });
+
+  el.btnLocalClear.addEventListener('click', clearLocalTracks);
+
+  el.localSearchInput.addEventListener('input', (e) => {
+    state.localQuery = e.target.value;
+    renderLocalList();
+  });
+
+  // Seek slider for local tracks
+  el.localSeekSlider.addEventListener('pointerdown', () => {
+    state.localSeeking = true;
+  });
+  const endSeekDrag = () => {
+    state.localSeeking = false;
+  };
+  el.localSeekSlider.addEventListener('pointerup', endSeekDrag);
+  el.localSeekSlider.addEventListener('pointercancel', endSeekDrag);
+  el.localSeekSlider.addEventListener('input', (e) => {
+    const dur = engine.localAudio.duration || state.currentLocalTrack?.duration || 0;
+    if (dur > 0) {
+      const targetSec = (Number(e.target.value) / 1000) * dur;
+      el.seekCurrent.textContent = formatTime(targetSec);
+    }
+  });
+  el.localSeekSlider.addEventListener('change', (e) => {
+    state.localSeeking = false;
+    const dur = engine.localAudio.duration || state.currentLocalTrack?.duration || 0;
+    if (dur > 0) {
+      engine.seekLocal((Number(e.target.value) / 1000) * dur);
+    }
+  });
+
+  // Drag & drop audio files onto Local panel
+  el.localDropzone.addEventListener('dragover', (e) => {
+    e.preventDefault();
+    el.localDropzone.classList.add('is-dragover');
+  });
+  el.localDropzone.addEventListener('dragleave', (e) => {
+    if (!el.localDropzone.contains(e.relatedTarget)) {
+      el.localDropzone.classList.remove('is-dragover');
+    }
+  });
+  el.localDropzone.addEventListener('drop', (e) => {
+    e.preventDefault();
+    el.localDropzone.classList.remove('is-dragover');
+    if (e.dataTransfer?.files?.length) {
+      addLocalFiles(e.dataTransfer.files);
+    }
+  });
+
   // Country modal
   el.btnAllCountries.addEventListener('click', openCountryModal);
   el.btnCloseModal.addEventListener('click', closeCountryModal);
@@ -960,7 +1394,7 @@ function bindEvents() {
       fractalVis.toggleFullscreen();
       return;
     }
-    if (e.code === 'Space' && state.currentStation) {
+    if (e.code === 'Space' && (state.currentStation || state.currentLocalTrack)) {
       e.preventDefault();
       engine.togglePlayPause();
     } else if (e.key === '/' && state.view === 'explore') {
@@ -974,6 +1408,10 @@ function bindEvents() {
 let deferredInstallPrompt = null;
 
 function setupPwa() {
+  if (isNativeCapacitorApp()) {
+    el.btnInstall.hidden = true;
+    return;
+  }
   if ('serviceWorker' in navigator && window.location.protocol !== 'file:') {
     navigator.serviceWorker.register('./sw.js', { scope: './' }).catch(() => {});
   }
@@ -1016,7 +1454,8 @@ async function init() {
     const obs = new IntersectionObserver(
       ([entry]) => {
         state.tunerInView = entry.isIntersecting;
-        el.miniPlayer.hidden = !state.currentStation || state.tunerInView;
+        const hasActiveMedia = Boolean(state.currentStation || state.currentLocalTrack);
+        el.miniPlayer.hidden = !hasActiveMedia || state.tunerInView;
       },
       { threshold: 0.15 }
     );

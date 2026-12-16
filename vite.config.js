@@ -7,6 +7,14 @@ export default defineConfig({
     assetsDir: 'assets',
     sourcemap: false,
     target: 'es2020',
+    chunkSizeWarningLimit: 650,
+    rollupOptions: {
+      output: {
+        manualChunks: {
+          hls: ['hls.js'],
+        },
+      },
+    },
   },
   server: {
     host: true,

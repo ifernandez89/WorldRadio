@@ -53,6 +53,9 @@
           <button type="button" class="nav-tab" data-view="recent" aria-pressed="false">
             Recientes
           </button>
+          <button type="button" class="nav-tab" data-view="local" aria-pressed="false">
+            Local <span class="tab-count tab-count-mint" id="local-count" hidden>0</span>
+          </button>
         </nav>
 
         <div class="topbar-actions">
@@ -130,7 +133,7 @@
               <div class="dial-readout-row">
                 <div class="freq-display">
                   <span class="freq-value" id="dial-freq">88.0</span>
-                  <span class="freq-unit">MHz</span>
+                  <span class="freq-unit" id="dial-unit">MHz</span>
                 </div>
                 <div class="vu-meter" id="vu-meter" aria-hidden="true"></div>
               </div>
@@ -257,6 +260,20 @@
                 </div>
               </div>
 
+              <div class="local-seek-row" id="local-seek-row" hidden>
+                <span class="seek-time" id="seek-current">0:00</span>
+                <input
+                  type="range"
+                  id="local-seek-slider"
+                  class="local-seek-slider"
+                  min="0"
+                  max="1000"
+                  value="0"
+                  aria-label="Progreso de reproducción"
+                />
+                <span class="seek-time" id="seek-duration">0:00</span>
+              </div>
+
               <div class="tuner-error" id="tuner-error" hidden>
                 <span class="tuner-error-msg" id="tuner-error-msg"></span>
                 <button type="button" class="btn-retry-next" id="btn-try-next">
@@ -343,8 +360,98 @@
           </div>
         </section>
 
+        <!-- LOCAL MUSIC PLAYER PANEL -->
+        <section class="local-panel" id="local-panel" hidden aria-label="Reproductor de archivos locales">
+          <div class="local-toolbar">
+            <div class="collection-info">
+              <h2 class="collection-title">Reproductor Local</h2>
+              <p class="collection-sub" id="local-sub">
+                Cargá música desde tu PC o microSD · Audio real FFT para las visualizaciones
+              </p>
+            </div>
+            <div class="local-actions">
+              <label class="btn-local-primary" for="local-files-input">
+                <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M9 18V5l12-2v13"></path>
+                  <circle cx="6" cy="18" r="3"></circle>
+                  <circle cx="18" cy="16" r="3"></circle>
+                </svg>
+                <span>+ Archivos</span>
+                <input
+                  type="file"
+                  id="local-files-input"
+                  accept="audio/*,.mp3,.flac,.ogg,.opus,.wav,.m4a,.aac,.weba,.webm"
+                  multiple
+                  hidden
+                />
+              </label>
+
+              <label class="btn-subtle" for="local-folder-input" title="Cargar una carpeta completa (PC o Android)">
+                <span>+ Carpeta</span>
+                <input
+                  type="file"
+                  id="local-folder-input"
+                  webkitdirectory
+                  multiple
+                  hidden
+                />
+              </label>
+
+              <button type="button" class="btn-subtle" id="btn-local-shuffle" aria-pressed="false" title="Reproducción aleatoria">
+                Aleatorio
+              </button>
+
+              <button type="button" class="btn-subtle" id="btn-local-repeat" title="Cambiar modo repetición">
+                Repetir: Off
+              </button>
+
+              <button type="button" class="btn-subtle btn-danger" id="btn-local-clear" hidden>
+                Vaciar
+              </button>
+            </div>
+          </div>
+
+          <div class="local-filter-row" id="local-filter-row" hidden>
+            <div class="search-box">
+              <svg class="search-icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"></circle>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+              </svg>
+              <input
+                type="search"
+                id="local-search-input"
+                placeholder="Filtrar tus archivos cargados por título, artista o carpeta..."
+                autocomplete="off"
+                spellcheck="false"
+              />
+            </div>
+          </div>
+
+          <div class="local-dropzone" id="local-dropzone">
+            <div class="local-empty-state" id="local-empty-state">
+              <div class="local-empty-icon" aria-hidden="true">🎵</div>
+              <h3>Tu música, sin depender de internet</h3>
+              <p>
+                Seleccioná archivos MP3, FLAC, OGG, WAV o M4A desde tu PC o desde la memoria interna / microSD del celular.
+                También podés arrastrar y soltar archivos o carpetas acá.
+              </p>
+              <div class="local-empty-cta">
+                <label class="btn-local-primary" for="local-files-input">
+                  Elegir archivos / microSD
+                </label>
+                <label class="btn-subtle" for="local-folder-input">
+                  Elegir carpeta
+                </label>
+              </div>
+              <span class="local-fft-note">⚡ Los archivos locales alimentan el visualizador WebGL con análisis de frecuencias FFT en tiempo real</span>
+            </div>
+
+            <div class="local-track-list" id="local-track-list" hidden></div>
+          </div>
+        </section>
+
         <!-- RESULTS HEADER -->
-        <div class="results-bar">
+        <div class="results-bar" id="results-bar">
           <p class="results-summary" id="results-summary">Cargando emisoras...</p>
           <span class="mirror-badge" id="filter-badge"></span>
         </div>
