@@ -14,8 +14,18 @@ export const VISUAL_SCENES = [
   { id: 4, name: 'Aurora WorldRadio', credit: 'Mezcla WorldRadio' },
 ];
 
-const CROSSFADE_SECONDS = 2.8;
+const CROSSFADE_SECONDS_DESKTOP = 2.8;
+const CROSSFADE_SECONDS_MOBILE = 2.0;
 const AUTO_ROTATE_SECONDS = 48.0;
+
+function detectMobileGpu() {
+  if (typeof window === 'undefined') return false;
+  const coarse = window.matchMedia?.('(pointer: coarse)')?.matches;
+  const smallTouch =
+    (navigator.maxTouchPoints || 0) > 0 &&
+    Math.min(window.screen?.width || 9999, window.screen?.height || 9999) <= 900;
+  return Boolean(coarse || smallTouch);
+}
 
 const VERTEX_SHADER = `
 attribute vec2 a_pos;
@@ -24,18 +34,34 @@ void main() {
 }
 `;
 
-const FRAGMENT_SHADER = `
+function buildFragmentShader(isMobile) {
+  const header = isMobile
+    ? `
+#define MOBILE_QUALITY 1
+precision mediump float;
+#define MAX_ITER 16
+#define FBM_OCTAVES 3
+#define COSMIC_RINGS 4
+#define ZOOM_LAYERS 3
+`
+    : `
 #ifdef GL_FRAGMENT_PRECISION_HIGH
 precision highp float;
 #else
 precision mediump float;
 #endif
+#define MAX_ITER 24
+#define FBM_OCTAVES 4
+#define COSMIC_RINGS 5
+#define ZOOM_LAYERS 4
+`;
 
-uniform vec2 u_res;
-uniform float u_time;
+  return `${header}
+uniform highp vec2 u_res;
+uniform highp float u_time;
 uniform float u_rot;
 uniform float u_tunnelRot;
-uniform float u_tunnelScroll;
+uniform highp float u_tunnelScroll;
 uniform vec2 u_c;
 uniform float u_zoom;
 uniform float u_hue;
@@ -67,7 +93,7 @@ float fbm(vec2 p) {
   float v = 0.0;
   float a = 0.5;
   mat2 m = mat2(0.8, 0.6, -0.6, 0.8);
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < FBM_OCTAVES; i++) {
     v += a * vnoise(p);
     p = m * p * 2.03;
     a *= 0.5;
@@ -117,10 +143,9 @@ float sampleTunnelTile(vec2 uv) {
 vec3 evalJulia(vec2 z, vec2 c) {
   float escapeIter = 0.0;
   float escaped = 0.0;
-  float minTrap = 1e6;
+  float minTrap = 100.0;
   float orbitGlow = 0.0;
 
-  const int MAX_ITER = 24;
   for (int i = 0; i < MAX_ITER; i++) {
     float x2 = z.x * z.x;
     float y2 = z.y * z.y;
@@ -183,15 +208,13 @@ vec3 sceneFractalTunnel(vec2 p) {
 
 // ==================== SCENE 1: COSMIC WHIMSICAL (Cosmic Nebulae x Whimsical Zoomer) ====================
 vec3 sceneCosmicWhimsical(vec2 p) {
-  // Base: Deep cosmic nebula haze
   float neb = fbm(p * 2.4 + vec2(u_time * 0.08, -u_time * 0.06));
   float neb2 = fbm(p * 4.2 - vec2(u_time * 0.11, u_time * 0.07));
   vec3 col = vec3(0.03, 0.035, 0.06)
            + vec3(0.18, 0.04, 0.16) * smoothstep(0.32, 0.85, neb) * (0.5 + 0.5 * u_playing)
            + vec3(0.02, 0.12, 0.18) * smoothstep(0.42, 0.88, neb2) * (0.4 + 0.5 * u_energy);
 
-  // Layer A (Cosmic Nebulae): Expanding magenta/violet sonic rings drifting in space
-  for (int i = 0; i < 5; i++) {
+  for (int i = 0; i < COSMIC_RINGS; i++) {
     float fi = float(i);
     float life = fract(u_time * (0.14 + fi * 0.025) + fi * 0.217);
     vec2 center = vec2(
@@ -207,7 +230,6 @@ vec3 sceneCosmicWhimsical(vec2 p) {
     col += ringTint * (ringGlow + ringSoft);
   }
 
-  // Layer B (Cosmic Nebulae): Pair of orbiting cyan wavy floral contours
   for (int k = 0; k < 2; k++) {
     float fk = float(k);
     vec2 orbPos = vec2(cos(u_time * 0.38 + fk * 3.14159) * 0.42, sin(u_time * 0.29 + fk * 3.14159) * 0.22);
@@ -220,10 +242,9 @@ vec3 sceneCosmicWhimsical(vec2 p) {
     col += vec3(0.45, 0.95, 0.96) * contour * 0.72;
   }
 
-  // Layer C (Whimsical Zoomer): Recursive zooming dotted cyan/mint/cobalt harmonic ribbons
-  for (int i = 0; i < 4; i++) {
+  for (int i = 0; i < ZOOM_LAYERS; i++) {
     float fi = float(i);
-    float depth = fract(u_tunnelScroll * 0.42 + fi * 0.25);
+    float depth = fract(u_tunnelScroll * 0.42 + fi / float(ZOOM_LAYERS));
     float sc = mix(0.45, 2.35, depth);
     float ang = (depth - 0.5) * 1.35 * sin(u_time * 0.28 + fi) + u_rot * 0.25;
     float ca = cos(ang);
@@ -234,15 +255,14 @@ vec3 sceneCosmicWhimsical(vec2 p) {
                 + 0.13 * cos(rp.x * 11.5 - u_time * 3.0 + fi) * (0.45 + 0.8 * u_energy);
     float dy = abs(rp.y - waveY);
 
-    // Classic Whimsical Zoomer dotted pearl ribbon texture
     float beads = 0.45 + 0.55 * pow(max(0.0, 0.5 + 0.5 * cos(rp.x * 38.0 + u_time * 4.0)), 2.5);
     float env = sin(depth * 3.14159265) * exp(-abs(rp.x) * 0.65);
     float ribbon = exp(-dy * 42.0) * beads * env * (0.62 + 0.68 * u_playing + 0.35 * u_bass);
     float halo = exp(-dy * 11.0) * env * 0.22;
 
     vec3 ribCol = mix(
-      vec3(0.15, 0.91, 0.65), // WorldRadio mint
-      vec3(0.08, 0.68, 1.0),  // Whimsical electric cyan-blue
+      vec3(0.15, 0.91, 0.65),
+      vec3(0.08, 0.68, 1.0),
       0.5 + 0.5 * sin(rp.x * 3.0 + u_time + fi)
     );
     col += ribCol * (ribbon * 1.15 + halo);
@@ -253,24 +273,20 @@ vec3 sceneCosmicWhimsical(vec2 p) {
 
 // ==================== SCENE 2: SOLAR EMBER FRACTAL (Novembers Fire x HB's Fractal) ====================
 vec3 sceneSolarEmber(vec2 p) {
-  // Normalize vertical fire coordinate (0 at bottom, 1 at top)
   float fy = clamp(p.y + 0.52, 0.0, 1.25);
 
-  // Rising turbulent fire plasma (Novembers Fire)
   vec2 flow = vec2(p.x * 2.6, fy * 2.2 - u_time * (0.95 + 0.75 * u_playing));
   float n1 = fbm(flow);
   float n2 = fbm(flow * 2.1 + vec2(n1 * 1.4, -u_time * 0.6));
   float flameShape = (1.15 - fy * 1.08) + (n1 * 0.62 + n2 * 0.45 - 0.52) * (0.85 + 0.45 * u_energy + 0.3 * u_bass);
   float heat = clamp(flameShape, 0.0, 1.35);
 
-  // Rich ember palette harmonizing with WorldRadio signal orange (#ff5a1f)
   vec3 fireCol = vec3(0.04, 0.015, 0.012);
   fireCol = mix(fireCol, vec3(0.55, 0.05, 0.02), smoothstep(0.05, 0.36, heat));
   fireCol = mix(fireCol, vec3(1.0, 0.35, 0.08), smoothstep(0.32, 0.72, heat));
   fireCol = mix(fireCol, vec3(1.0, 0.78, 0.22), smoothstep(0.68, 1.05, heat));
   fireCol = mix(fireCol, vec3(1.0, 0.96, 0.78), smoothstep(1.0, 1.32, heat));
 
-  // Hybrid layer: Heat-warped Julia fractal filigree suspended inside the flames
   vec2 warp = vec2(n1 - 0.5, n2 - 0.5) * (0.22 + 0.14 * u_energy);
   float cr = cos(u_rot * 0.65);
   float sr = sin(u_rot * 0.65);
@@ -281,7 +297,6 @@ vec3 sceneSolarEmber(vec2 p) {
                  * (0.38 + 0.62 * u_playing + 0.35 * u_bass);
   vec3 goldTint = mix(vec3(1.0, 0.46, 0.14), vec3(1.0, 0.88, 0.45), clamp(j.y, 0.0, 1.0));
 
-  // Subtle floating glowing embers rising
   vec2 emberUv = vec2(p.x * 9.0 + sin(fy * 5.0 + u_time) * 0.4, fy * 9.0 - u_time * 2.2);
   vec2 ei = floor(emberUv);
   vec2 ef = fract(emberUv) - 0.5;
@@ -293,7 +308,6 @@ vec3 sceneSolarEmber(vec2 p) {
 
 // ==================== SCENE 3: WORMHOLE STARWAVE (Rabbit Hole x Starwave 1.0) ====================
 vec3 sceneWormholeStarwave(vec2 p) {
-  // Swaying wormhole vanishing point (The Rabbit Hole)
   vec2 vanish = vec2(sin(u_time * 0.48) * 0.16, cos(u_time * 0.36) * 0.11);
   vec2 q = p - vanish;
   float r = length(q);
@@ -302,7 +316,6 @@ vec3 sceneWormholeStarwave(vec2 p) {
   float depth = 0.55 / (r + 0.075) + u_tunnelScroll * 2.1;
   float twistAng = ang + 0.22 * sin(depth * 0.35 - u_time * 0.7) + u_tunnelRot * 0.6;
 
-  // Crisp wireframe latitude rings & longitude ribs
   float lat = abs(fract(depth * 0.85) - 0.5);
   float lon = abs(fract(twistAng * 14.0 / 6.2831853) - 0.5);
   float wireLat = smoothstep(0.055, 0.008, lat);
@@ -313,7 +326,6 @@ vec3 sceneWormholeStarwave(vec2 p) {
   vec3 holeTint = mix(vec3(0.32, 0.55, 0.95), vec3(0.72, 0.45, 0.98), 0.5 + 0.5 * sin(depth * 0.5 + u_hue));
   vec3 col = vec3(0.02, 0.022, 0.04) + holeTint * wire * fog * (0.48 + 0.45 * u_playing + 0.28 * u_energy);
 
-  // Foreground (Starwave 1.0): Orbiting violet-white starburst waveform comets with trails
   for (int i = 0; i < 4; i++) {
     float fi = float(i);
     float isCenter = step(fi, 0.5);
@@ -321,20 +333,17 @@ vec3 sceneWormholeStarwave(vec2 p) {
     float orbitR = mix(0.36 + 0.12 * sin(u_time * 0.6 + fi), 0.04, isCenter);
     vec2 starPos = vanish * 0.4 + vec2(cos(orbitT), sin(orbitT * 1.15)) * orbitR * vec2(1.25, 0.82);
 
-    // Comet velocity direction for soft motion-blur wake
     vec2 velDir = normalize(vec2(-sin(orbitT) * 1.25, cos(orbitT * 1.15) * 0.94) + vec2(0.001));
     vec2 d = p - starPos;
     float dr = length(d);
     float da = atan(d.y, d.x);
 
-    // Jagged harmonic starburst perimeter (iconic Starwave look)
     float petals = 0.048 + 0.022 * u_bass + 0.016 * sin(da * 9.0 + u_time * 5.0 + fi)
                  + 0.01 * cos(da * 15.0 - u_time * 7.0);
     float rim = exp(-abs(dr - petals) * 95.0);
     float core = exp(-dr * 28.0) * 0.95;
     float aura = exp(-dr * 9.5) * 0.38;
 
-    // Trailing plasma tail behind orbiting comets
     float along = dot(d, -velDir);
     float perp = length(d + velDir * max(0.0, along));
     float tail = (1.0 - isCenter) * smoothstep(0.0, 0.04, along) * exp(-along * 5.5) * exp(-perp * 18.0) * 0.52;
@@ -348,7 +357,6 @@ vec3 sceneWormholeStarwave(vec2 p) {
 
 // ==================== SCENE 4: AURORA WORLDRADIO (Signature Multi-Effect Blend) ====================
 vec3 sceneAuroraWorldRadio(vec2 p) {
-  // Flowing bi-color aurora curtains using WorldRadio's signature Signal Orange & Mint Teal
   vec2 ap = vec2(p.x * 1.9, p.y * 1.4);
   float w1 = fbm(ap + vec2(u_time * 0.16, -u_time * 0.12));
   float w2 = fbm(ap * 1.8 - vec2(w1 * 1.3, u_time * 0.18));
@@ -356,21 +364,19 @@ vec3 sceneAuroraWorldRadio(vec2 p) {
   float curtainA = exp(-abs(p.y - 0.16 * sin(p.x * 3.2 + u_time * 0.7) - (w1 - 0.5) * 0.55) * 4.2);
   float curtainB = exp(-abs(p.y + 0.14 * cos(p.x * 2.8 - u_time * 0.6) - (w2 - 0.5) * 0.55) * 4.5);
 
-  vec3 mint = vec3(0.15, 0.91, 0.65);   // #27e8a7
-  vec3 signal = vec3(1.0, 0.35, 0.12);  // #ff5a1f
+  vec3 mint = vec3(0.15, 0.91, 0.65);
+  vec3 signal = vec3(1.0, 0.35, 0.12);
   vec3 deep = vec3(0.03, 0.04, 0.07);
 
   vec3 col = deep
            + mint * curtainA * (0.48 + 0.45 * u_playing + 0.25 * u_energy)
            + signal * curtainB * (0.42 + 0.48 * u_playing + 0.32 * u_bass);
 
-  // Subtle concentric Cosmic Nebulae sonic pulse waves from center
   float r = length(p);
   float pulseWave = fract(r * 3.6 - u_tunnelScroll * 0.95);
   float ring = exp(-abs(pulseWave - 0.5) * 36.0) * smoothstep(0.05, 0.28, r) * (1.0 - smoothstep(0.55, 1.25, r));
   col += mix(mint, signal, 0.5 + 0.5 * sin(r * 5.0 - u_time)) * ring * (0.35 + 0.55 * u_bass);
 
-  // Delicate translucent Julia fractal interference shimmer overlaid
   float cr = cos(u_rot * 0.55);
   float sr = sin(u_rot * 0.55);
   vec2 z = mat2(cr, -sr, sr, cr) * (p + vec2(w1 - 0.5, w2 - 0.5) * 0.15) * (u_zoom * 0.96);
@@ -405,13 +411,13 @@ void main() {
     col = mix(renderScene(u_sceneA, p), renderScene(u_sceneB, p), t);
   }
 
-  // Filmic soft highlight roll-off + gentle atmospheric dimming while paused
   col = 1.0 - exp(-max(col, vec3(0.0)) * 1.18);
   col *= (0.72 + 0.28 * u_playing);
 
   gl_FragColor = vec4(clamp(col, 0.0, 1.0), 1.0);
 }
 `;
+}
 
 function computeStationProfile(station) {
   if (!station) {
@@ -512,6 +518,12 @@ export class FractalVisualizer {
     this._station = null;
     this._profile = computeStationProfile(null);
 
+    this._isMobileGpu = detectMobileGpu();
+    this._perfScale = 1.0;
+    this._avgFrameMs = 16.6;
+    this._perfCheckAccum = 0;
+    this._smoothGoodAccum = 0;
+
     this._isFullscreen = false;
     this._nativeFullscreenActive = false;
     this._lastToggleTs = 0;
@@ -546,7 +558,7 @@ export class FractalVisualizer {
 
       if (gl) {
         const vs = this._compileShader(gl, gl.VERTEX_SHADER, VERTEX_SHADER);
-        const fs = this._compileShader(gl, gl.FRAGMENT_SHADER, FRAGMENT_SHADER);
+        const fs = this._compileShader(gl, gl.FRAGMENT_SHADER, buildFragmentShader(this._isMobileGpu));
         const prog = gl.createProgram();
         gl.attachShader(prog, vs);
         gl.attachShader(prog, fs);
@@ -730,9 +742,29 @@ export class FractalVisualizer {
     const rect = this.container.getBoundingClientRect();
     const cssW = Math.max(1, Math.round(rect.width));
     const cssH = Math.max(1, Math.round(rect.height));
-    const dpr = Math.min(window.devicePixelRatio || 1, this._isFullscreen ? 1.75 : 1.5);
-    const w = Math.max(2, Math.round(cssW * dpr));
-    const h = Math.max(2, Math.round(cssH * dpr));
+
+    // Adaptive pixel-budget DPR: crisp on desktop, silky 60 FPS on mobile GPUs (e.g. Adreno 509)
+    const nativeDpr = window.devicePixelRatio || 1;
+    let baseScale;
+    if (this._isMobileGpu) {
+      baseScale = this._isFullscreen ? 0.78 : Math.min(nativeDpr, 1.0);
+    } else {
+      baseScale = Math.min(nativeDpr, 1.5);
+    }
+
+    let effScale = baseScale * this._perfScale;
+    let w = Math.max(2, Math.round(cssW * effScale));
+    let h = Math.max(2, Math.round(cssH * effScale));
+
+    // Hard pixel budget cap so ultrawide/4K or tall FHD+ mobile screens never choke the fragment shader
+    const maxPixels = this._isMobileGpu
+      ? (this._isFullscreen ? 230000 : 120000)
+      : (this._isFullscreen ? 1450000 : 260000);
+    if (w * h > maxPixels) {
+      const shrink = Math.sqrt(maxPixels / (w * h));
+      w = Math.max(2, Math.round(w * shrink));
+      h = Math.max(2, Math.round(h * shrink));
+    }
 
     if (this.canvas.width !== w || this.canvas.height !== h) {
       this.canvas.width = w;
@@ -879,6 +911,10 @@ export class FractalVisualizer {
       this.container.setAttribute('aria-expanded', String(active));
     }
     document.body.classList.toggle('fractal-fs-open', active);
+    this._perfScale = 1.0;
+    this._avgFrameMs = 16.6;
+    this._perfCheckAccum = 0;
+    this._smoothGoodAccum = 0;
     if (active) {
       this._revealFsHud();
       this._lastTs = 0;
@@ -909,8 +945,10 @@ export class FractalVisualizer {
         this._lastTs = ts;
         return;
       }
-      const dt = Math.min(0.05, Math.max(0.001, (ts - this._lastTs) / 1000));
+      const rawDtMs = ts - this._lastTs;
+      const dt = Math.min(0.05, Math.max(0.001, rawDtMs / 1000));
       this._lastTs = ts;
+      this._monitorPerformance(rawDtMs, dt);
       this._update(dt);
       this._render();
     };
@@ -924,15 +962,41 @@ export class FractalVisualizer {
     }
   }
 
+  _monitorPerformance(rawDtMs, dt) {
+    if (!this.useWebGL || rawDtMs <= 0 || rawDtMs > 140) return;
+    this._avgFrameMs = this._avgFrameMs * 0.9 + rawDtMs * 0.1;
+    this._perfCheckAccum += dt;
+
+    if (this._perfCheckAccum < 0.65) return;
+    this._perfCheckAccum = 0;
+
+    const minScale = this._isMobileGpu ? 0.55 : 0.65;
+    if (this._avgFrameMs > 23.5 && this._perfScale > minScale) {
+      this._perfScale = Math.max(minScale, +(this._perfScale - 0.12).toFixed(2));
+      this._smoothGoodAccum = 0;
+      this._resize();
+    } else if (this._avgFrameMs < 16.2 && !this._transitioning && this._perfScale < 1.0) {
+      this._smoothGoodAccum += 0.65;
+      if (this._smoothGoodAccum >= 2.6) {
+        this._perfScale = Math.min(1.0, +(this._perfScale + 0.08).toFixed(2));
+        this._smoothGoodAccum = 0;
+        this._resize();
+      }
+    } else {
+      this._smoothGoodAccum = 0;
+    }
+  }
+
   _update(dt) {
     const isPlaying = this._status === 'playing';
     const isLoading = this._status === 'loading';
     const volScale = this._muted ? 0.25 : 0.35 + 0.65 * this._volume;
     const playTarget = isPlaying ? 1.0 : isLoading ? 0.45 : 0.0;
 
-    // Advance crossfade smoothly over 2.8 seconds
+    // Advance crossfade smoothly
     if (this._transitioning) {
-      this._blend += dt / CROSSFADE_SECONDS;
+      const fadeSec = this._isMobileGpu ? CROSSFADE_SECONDS_MOBILE : CROSSFADE_SECONDS_DESKTOP;
+      this._blend += dt / fadeSec;
       if (this._blend >= 1.0) {
         this._sceneA = this._sceneB;
         this._blend = 0;

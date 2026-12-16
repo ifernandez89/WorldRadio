@@ -2,6 +2,14 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.2.1] - 2026-12-16
+
+### Mejorado
+- **Optimización de rendimiento WebGL para móviles (especialmente GPUs de gama media como Adreno 509 / Moto G7 Plus):**
+  - Detección de dispositivos móviles/táctiles con perfil de shader liviano (`mediump` FP16, 16 iteraciones de fractal y 3 octavas de ruido FBM) y presupuesto máximo de píxeles en pantalla completa (~230k píxeles con escalado suave por hardware).
+  - **Resolución adaptativa dinámica:** monitorea el tiempo real por fotograma y reduce automáticamente la escala interna si detecta caídas por debajo de ~43 FPS (volviendo a subir suavemente cuando sobra margen), manteniendo la fluidez también durante los *crossfades*.
+- Actualizada la versión de caché del Service Worker (`worldradio-shell-v5`).
+
 ## [1.2.0] - 2026-12-16
 
 ### Añadido
