@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.5] - 2026-12-24
+
+- [Auditoría de Radio Browser](docs/radio-audit.json) reproducible con `node scripts/audit-radio.mjs`. Las búsquedas y la radio aleatoria descartan fichas marcadas fuera de servicio incluso si el servidor omite el filtro.
+- Tras un fallo de reproducción de una emisora HTTPS sin HLS, una respuesta 404 o 410 a HEAD oculta esa dirección de Explorar durante 15 minutos en la sesión. Una reproducción correcta cancela la exclusión. Se conservan favoritas e historial.
+
 ## [1.5.4] - 2026-12-24
 
 ### Corregido

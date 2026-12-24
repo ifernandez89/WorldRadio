@@ -1,0 +1,569 @@
+{
+  "timestamp": "2026-12-24T22:01:42.727Z",
+  "source": "https://de1.api.radio-browser.info/json/stations?hidebroken=false",
+  "total": 70819,
+  "unknown": 0,
+  "stale": 1,
+  "failed": [
+    {
+      "id": "17b1a2ed-edad-42cf-b956-c6548e4026d3",
+      "name": "????? ?????? - Prayer Radio",
+      "country": "IL",
+      "checked": "2026-12-23T19:51:14Z",
+      "previousSuccess": "2026-12-21T19:33:29Z"
+    },
+    {
+      "id": "8f4e547c-015d-48fd-8ea5-117daed6befa",
+      "name": "(( RES ))",
+      "country": "RU",
+      "checked": "2026-12-23T23:18:27Z",
+      "previousSuccess": "2026-12-21T22:56:10Z"
+    },
+    {
+      "id": "c6cb823b-102e-4eaf-ac58-46e431b2b64c",
+      "name": "89.9 4DDD Dalby",
+      "country": "AU",
+      "checked": "2026-12-24T10:08:57Z",
+      "previousSuccess": "2026-12-22T09:14:30Z"
+    },
+    {
+      "id": "37c3d59f-3258-4b86-b0f9-58b044a80050",
+      "name": "AI Radio FM",
+      "country": "DE",
+      "checked": "2026-12-24T05:07:51Z",
+      "previousSuccess": "2026-12-19T13:52:29Z"
+    },
+    {
+      "id": "387c01f6-cbdb-43ce-96e9-a698d4728d6d",
+      "name": "AIR Mysuru",
+      "country": "IN",
+      "checked": "2026-12-24T10:03:44Z",
+      "previousSuccess": "2026-12-20T07:50:12Z"
+    },
+    {
+      "id": "39fc311d-99b5-4894-9766-e00e030e91b2",
+      "name": "Akashvani Ahwa",
+      "country": "IN",
+      "checked": "2026-12-24T09:21:47Z",
+      "previousSuccess": "2026-12-21T17:37:40Z"
+    },
+    {
+      "id": "59f4eecd-7193-4bc3-8bc3-c1463d92b22d",
+      "name": "Alseraj Radio Quran",
+      "country": "IQ",
+      "checked": "2026-12-24T00:52:22Z",
+      "previousSuccess": "2026-12-22T00:47:33Z"
+    },
+    {
+      "id": "ba0cb549-92f0-4665-94b1-cac990266e58",
+      "name": "Barangay LS 91.1 Lucena",
+      "country": "PH",
+      "checked": "2026-12-24T06:28:36Z",
+      "previousSuccess": "2026-12-20T05:09:17Z"
+    },
+    {
+      "id": "3a366ba2-3566-4f07-afec-16dbc2715076",
+      "name": "Beats Gospel Brasil",
+      "country": "BR",
+      "checked": "2026-12-24T10:43:17Z",
+      "previousSuccess": "2026-12-22T09:20:19Z"
+    },
+    {
+      "id": "603c5cd6-6a25-441b-95cd-067a47cbe14b",
+      "name": "Brave Radio",
+      "country": "NG",
+      "checked": "2026-12-23T14:10:33Z",
+      "previousSuccess": "2026-12-17T13:57:16Z"
+    },
+    {
+      "id": "335598bb-8753-4015-9680-8905020d0b97",
+      "name": "Bromsnor Radio",
+      "country": "NL",
+      "checked": "2026-12-24T05:32:12Z",
+      "previousSuccess": "2026-12-19T17:03:55Z"
+    },
+    {
+      "id": "95ee019b-27d1-4fdf-878f-e78fc32f5266",
+      "name": "Capital FM Réunion",
+      "country": "RE",
+      "checked": "2026-12-23T23:35:57Z",
+      "previousSuccess": "2026-12-21T23:02:28Z"
+    },
+    {
+      "id": "2c728ad0-4e81-48e7-9d1d-25d1bd05ce7c",
+      "name": "CHM Network Radio",
+      "country": "US",
+      "checked": "2026-12-24T06:03:03Z",
+      "previousSuccess": "2026-12-20T01:07:29Z"
+    },
+    {
+      "id": "c6b01645-eb53-4fc4-9249-0ddbd0b4b01d",
+      "name": "DankFM Live",
+      "country": "US",
+      "checked": "2026-12-24T03:57:46Z",
+      "previousSuccess": "2026-12-19T17:04:17Z"
+    },
+    {
+      "id": "154cc6bf-4995-4029-a5fb-c57552591631",
+      "name": "Emisora Color FM 90.3 Cardona",
+      "country": "UY",
+      "checked": "2026-12-24T18:47:30Z",
+      "previousSuccess": "2026-12-22T18:50:12Z"
+    },
+    {
+      "id": "af96efac-4139-427b-8621-eee11cadc721",
+      "name": "ezRA live transmission",
+      "country": "IT",
+      "checked": "2026-12-24T04:01:32Z",
+      "previousSuccess": "2026-12-13T20:45:51Z"
+    },
+    {
+      "id": "6ce540c2-5342-41ba-a8b4-04143cb9d89b",
+      "name": "FM Tiempo 101.7 Tacuarembó",
+      "country": "UY",
+      "checked": "2026-12-24T19:12:52Z",
+      "previousSuccess": "2026-12-22T19:15:47Z"
+    },
+    {
+      "id": "e7ad3ff6-b892-480b-ae00-ac7b76a42046",
+      "name": "FM Vida Fortin Olmos 92.5",
+      "country": "AR",
+      "checked": "2026-12-24T05:57:51Z",
+      "previousSuccess": "2026-12-21T19:10:39Z"
+    },
+    {
+      "id": "374a3927-43c0-4b71-97d1-7608141cbdd4",
+      "name": "Guarachera fm",
+      "country": "VE",
+      "checked": "2026-12-24T02:24:32Z",
+      "previousSuccess": "2026-12-13T19:19:39Z"
+    },
+    {
+      "id": "db6e9938-0e06-43a4-ac21-6987410941eb",
+      "name": "Jon Radio",
+      "country": "MK",
+      "checked": "2026-12-24T13:43:01Z",
+      "previousSuccess": "2026-12-22T13:42:42Z"
+    },
+    {
+      "id": "077cea65-5a8a-4f69-a9d5-bc147f40c920",
+      "name": "K5 News FM Guihulngan",
+      "country": "PH",
+      "checked": "2026-12-24T07:55:36Z",
+      "previousSuccess": "2026-12-20T04:38:12Z"
+    },
+    {
+      "id": "31a6cab9-77ab-4efd-96f8-4bd243d55bda",
+      "name": "KMX Radio",
+      "country": "AR",
+      "checked": "2026-12-23T22:53:59Z",
+      "previousSuccess": "2026-12-20T23:51:02Z"
+    },
+    {
+      "id": "4eb96af6-524e-4236-9243-bd27a4624dbe",
+      "name": "KPFM Balikpapan",
+      "country": "ID",
+      "checked": "2026-12-24T03:57:46Z",
+      "previousSuccess": "2026-12-22T03:22:03Z"
+    },
+    {
+      "id": "29dc56d4-1928-44cd-9603-b444a90b6e80",
+      "name": "Latina 24",
+      "country": "AR",
+      "checked": "2026-12-24T10:43:17Z",
+      "previousSuccess": "2026-12-21T02:54:10Z"
+    },
+    {
+      "id": "629b9b1c-e3e3-4126-ab08-c731802cba4c",
+      "name": "McQsJazz",
+      "country": "US",
+      "checked": "2026-12-23T20:01:08Z",
+      "previousSuccess": "2026-12-13T16:45:46Z"
+    },
+    {
+      "id": "3dd9eab2-f7b5-447f-aa94-ebb2ed5f84b4",
+      "name": "Mía Tucumán FM",
+      "country": "AR",
+      "checked": "2026-12-23T16:41:02Z",
+      "previousSuccess": "2026-12-21T16:38:15Z"
+    },
+    {
+      "id": "a846a60d-d44d-47b9-bc3b-1c413c69b08c",
+      "name": "MONTMORORADIO",
+      "country": "JP",
+      "checked": "2026-12-24T21:25:36Z",
+      "previousSuccess": "2026-12-22T21:22:36Z"
+    },
+    {
+      "id": "7fe4e2a9-22d8-4efb-aa7f-25a61539e062",
+      "name": "Ô Gayar Radio",
+      "country": "FR",
+      "checked": "2026-12-24T20:27:15Z",
+      "previousSuccess": "2026-12-19T23:44:04Z"
+    },
+    {
+      "id": "34461451-811b-4853-a65b-a48b4be0452d",
+      "name": "Play Radios",
+      "country": "BR",
+      "checked": "2026-12-24T02:46:46Z",
+      "previousSuccess": "2026-12-20T02:19:49Z"
+    },
+    {
+      "id": "f616976e-1323-425a-a3c2-4e84970ab69b",
+      "name": "Quinn Radio (3853)",
+      "country": "CA",
+      "checked": "2026-12-24T21:46:00Z",
+      "previousSuccess": null
+    },
+    {
+      "id": "7160d709-ef26-4c66-af9b-75ebbbe4d78c",
+      "name": "Rádio Agita Planeta",
+      "country": "BR",
+      "checked": "2026-12-24T09:32:20Z",
+      "previousSuccess": "2026-12-22T02:04:04Z"
+    },
+    {
+      "id": "02ed0d40-75e5-4c48-8223-02587cff8918",
+      "name": "Rádio Conexão Sertãozinho",
+      "country": "BR",
+      "checked": "2026-12-24T14:54:16Z",
+      "previousSuccess": "2026-12-18T14:53:47Z"
+    },
+    {
+      "id": "42f0f2b1-a1fc-4252-9e94-5a5e6c467c2d",
+      "name": "Radio Dahab",
+      "country": "JO",
+      "checked": "2026-12-24T03:57:22Z",
+      "previousSuccess": "2026-12-18T02:24:23Z"
+    },
+    {
+      "id": "810ab320-d1bb-4920-aea6-d24fa07ec894",
+      "name": "Radio DJ Lobin",
+      "country": "BR",
+      "checked": "2026-12-23T13:11:25Z",
+      "previousSuccess": "2026-12-21T13:07:24Z"
+    },
+    {
+      "id": "406242ec-6912-4f21-b19a-ccc4a9715e7d",
+      "name": "Radio Estrellas 103.7 FM",
+      "country": "PE",
+      "checked": "2026-12-24T06:39:54Z",
+      "previousSuccess": "2026-12-18T02:04:15Z"
+    },
+    {
+      "id": "12a26098-d71f-4c2a-82d0-1107d1aef155",
+      "name": "Radio Relax - Christmas",
+      "country": "MD",
+      "checked": "2026-12-24T15:04:12Z",
+      "previousSuccess": "2026-12-20T15:05:16Z"
+    },
+    {
+      "id": "115b90d6-a36d-4eeb-9cd6-ff7c3bec2a96",
+      "name": "Radio RockGalo",
+      "country": "BR",
+      "checked": "2026-12-23T22:11:09Z",
+      "previousSuccess": "2026-12-19T13:52:11Z"
+    },
+    {
+      "id": "5b04773c-4103-47ee-baf2-8ad8208a370d",
+      "name": "Rádio T Fm (Andirá - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T09:47:00Z",
+      "previousSuccess": "2026-12-09T22:32:44Z"
+    },
+    {
+      "id": "927f2a3b-a9d2-4752-92aa-1f8937f5c994",
+      "name": "Rádio T Fm (Brasilândia do Sul - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T09:53:09Z",
+      "previousSuccess": "2026-12-09T22:35:28Z"
+    },
+    {
+      "id": "fe158d3a-24a5-40ff-9ba5-afb2698a37c7",
+      "name": "Rádio T Fm (Campo Mourão - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T09:57:26Z",
+      "previousSuccess": "2026-12-09T22:35:28Z"
+    },
+    {
+      "id": "5ba832da-2bd7-4579-9a0e-0707e2d2fc55",
+      "name": "Rádio T Fm (Cascavel - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T10:00:21Z",
+      "previousSuccess": "2026-12-09T22:18:28Z"
+    },
+    {
+      "id": "f9095ccd-be86-4c07-ad49-b238508aa982",
+      "name": "Rádio T Fm (Curitiba - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T09:22:13Z",
+      "previousSuccess": "2026-12-09T22:02:58Z"
+    },
+    {
+      "id": "75da56f2-a788-4351-b254-a2aa81adaa94",
+      "name": "Rádio T Fm (Guarapuava - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T09:05:24Z",
+      "previousSuccess": "2026-12-09T22:29:37Z"
+    },
+    {
+      "id": "0926e229-2116-4b30-8d21-3bfb20b60cae",
+      "name": "Rádio T Fm (Ibaiti - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T19:36:10Z",
+      "previousSuccess": "2026-12-22T19:36:05Z"
+    },
+    {
+      "id": "2b42f48c-665f-4592-82e2-9e4ccb6b9542",
+      "name": "Rádio T Fm (Londrina - PR)",
+      "country": "BR",
+      "checked": "2026-12-24T09:59:00Z",
+      "previousSuccess": "2026-12-09T22:18:28Z"
+    },
+    {
+      "id": "4895ae8d-d6b2-4097-9c78-7cb590393d71",
+      "name": "Radio Villafranca",
+      "country": "ES",
+      "checked": "2026-12-24T04:40:34Z",
+      "previousSuccess": "2026-12-22T03:40:54Z"
+    },
+    {
+      "id": "879186d9-3b5f-4b75-9425-7ada67c29f3f",
+      "name": "Radyo Pilipino Tarlac",
+      "country": "PH",
+      "checked": "2026-12-23T12:59:59Z",
+      "previousSuccess": "2026-12-21T13:02:00Z"
+    },
+    {
+      "id": "5e1bfa2e-571a-4e8f-85f4-266a80c93c24",
+      "name": "RDS Ribatejo 92.2",
+      "country": "PT",
+      "checked": "2026-12-24T04:33:39Z",
+      "previousSuccess": "2026-12-14T02:56:52Z"
+    },
+    {
+      "id": "e06b1566-8ebe-4957-805f-2ecb540b120d",
+      "name": "RePlayScape - Ambient",
+      "country": "AU",
+      "checked": "2026-12-24T06:58:59Z",
+      "previousSuccess": "2026-12-18T00:08:29Z"
+    },
+    {
+      "id": "dbd87fa6-def3-4d64-81dc-77a30609b49f",
+      "name": "Replayscape (64)",
+      "country": "AT",
+      "checked": "2026-12-24T02:47:15Z",
+      "previousSuccess": "2026-12-19T13:52:11Z"
+    },
+    {
+      "id": "67e0ad0a-b3b4-4385-b5df-f0c61fe72b11",
+      "name": "Replayscape (96)",
+      "country": "AT",
+      "checked": "2026-12-24T04:44:52Z",
+      "previousSuccess": "2026-12-17T20:23:23Z"
+    },
+    {
+      "id": "415c09b3-d016-4320-a678-279d44a71407",
+      "name": "RGB",
+      "country": "AR",
+      "checked": "2026-12-24T02:02:14Z",
+      "previousSuccess": "2026-12-21T02:49:38Z"
+    },
+    {
+      "id": "e46649e5-adff-42fb-b991-74d3de402576",
+      "name": "ROCK FM",
+      "country": "ES",
+      "checked": "2026-12-24T08:56:26Z",
+      "previousSuccess": "2026-12-18T06:16:10Z"
+    },
+    {
+      "id": "56358860-e2b4-439d-8d39-c7ba3c1a3774",
+      "name": "Rouge Quebec",
+      "country": "CA",
+      "checked": "2026-12-23T13:14:44Z",
+      "previousSuccess": "2026-12-21T13:12:45Z"
+    },
+    {
+      "id": "30d01f84-e787-4296-90ce-7c4684ec5fb2",
+      "name": "RPH Radio",
+      "country": "FR",
+      "checked": "2026-12-23T19:33:59Z",
+      "previousSuccess": "2026-12-21T08:33:31Z"
+    },
+    {
+      "id": "bbd11ca4-5381-4651-80ea-6d8f84bb1756",
+      "name": "SILMAVO RADIO",
+      "country": "IT",
+      "checked": "2026-12-24T02:56:31Z",
+      "previousSuccess": "2026-12-19T13:58:17Z"
+    },
+    {
+      "id": "b4b6cd6d-1b57-4144-85a1-50d1dca17c64",
+      "name": "SOUL-O Radio",
+      "country": "IT",
+      "checked": "2026-12-23T20:37:49Z",
+      "previousSuccess": "2026-12-21T20:33:47Z"
+    },
+    {
+      "id": "f50ca473-d331-4bdb-a0b4-69e654dbf5ee",
+      "name": "Spirit FM Calapan",
+      "country": "PH",
+      "checked": "2026-12-23T17:05:17Z",
+      "previousSuccess": "2026-12-19T13:58:02Z"
+    },
+    {
+      "id": "4bb611b0-7056-40c7-8e5e-052fa08a887f",
+      "name": "Streamline FM",
+      "country": "US",
+      "checked": "2026-12-23T17:41:11Z",
+      "previousSuccess": "2026-12-19T17:36:33Z"
+    },
+    {
+      "id": "96412afe-0601-11e8-ae97-52543be04c81",
+      "name": "Sveriges Radio - Ekot sänder direkt",
+      "country": "SE",
+      "checked": "2026-12-24T01:29:46Z",
+      "previousSuccess": "2026-12-15T22:43:00Z"
+    },
+    {
+      "id": "231c3b8b-a89a-4bc5-b4f1-9fb6d63027af",
+      "name": "Synergy1Radio",
+      "country": "US",
+      "checked": "2026-12-24T02:13:11Z",
+      "previousSuccess": "2026-12-22T01:55:24Z"
+    },
+    {
+      "id": "e2a15202-f96f-4a19-b49d-4c1e8088af99",
+      "name": "Vida FM 104.7 Rocha",
+      "country": "UY",
+      "checked": "2026-12-24T17:41:35Z",
+      "previousSuccess": "2026-12-22T17:39:18Z"
+    },
+    {
+      "id": "994184cb-c56b-4ebd-86b5-42f9dc1a6df8",
+      "name": "Voice of the World Radio – Dünyanın Sesi",
+      "country": "TR",
+      "checked": "2026-12-24T14:08:18Z",
+      "previousSuccess": "2026-12-22T04:21:11Z"
+    },
+    {
+      "id": "d374d395-2d12-427f-a9b4-fd0fe9fc0795",
+      "name": "Walt's Radio",
+      "country": "US",
+      "checked": "2026-12-24T17:42:26Z",
+      "previousSuccess": "2026-12-19T13:52:32Z"
+    },
+    {
+      "id": "4ea551c3-afef-41de-ae56-e5868a46b6ea",
+      "name": "WMQA",
+      "country": "US",
+      "checked": "2026-12-24T21:56:03Z",
+      "previousSuccess": null
+    },
+    {
+      "id": "4b99c3be-242e-4942-ad5c-528f3da78fae",
+      "name": "Wonder Radio",
+      "country": "US",
+      "checked": "2026-12-24T14:49:55Z",
+      "previousSuccess": "2026-12-19T13:52:12Z"
+    },
+    {
+      "id": "fdf4ecf6-1f11-4a6d-96ba-281d60dca310",
+      "name": "WPOV-LP 107.7 \"Ascend FM\" Vineland, New Jersey",
+      "country": "US",
+      "checked": "2026-12-23T14:12:06Z",
+      "previousSuccess": "2026-12-15T13:58:42Z"
+    },
+    {
+      "id": "6310cd60-95c2-4b4e-8485-c36a781de5b1",
+      "name": "ZT Dispatch 7500 Repeater Scanner",
+      "country": "US",
+      "checked": "2026-12-23T22:42:38Z",
+      "previousSuccess": "2026-12-15T21:26:49Z"
+    },
+    {
+      "id": "1e707249-860c-40a6-ac80-bcd520588b7d",
+      "name": "Динамит FM",
+      "country": "RU",
+      "checked": "2026-12-24T08:48:43Z",
+      "previousSuccess": "2026-12-19T13:52:13Z"
+    },
+    {
+      "id": "0ca7123d-2baa-4f9e-afe1-e912d9cfe06c",
+      "name": "Орловский Вестник",
+      "country": "RU",
+      "checked": "2026-12-24T10:23:08Z",
+      "previousSuccess": "2026-12-22T09:26:48Z"
+    },
+    {
+      "id": "f447cad2-8636-44f6-beb2-a1586129ae38",
+      "name": "Орловский Вестник — Орёл",
+      "country": "RU",
+      "checked": "2026-12-24T09:37:37Z",
+      "previousSuccess": "2026-12-22T09:20:19Z"
+    },
+    {
+      "id": "155074f2-1581-4725-bf0b-ac6ca537a02f",
+      "name": "Орловский Вестник (Hi-Fi 320)",
+      "country": "RU",
+      "checked": "2026-12-24T10:43:17Z",
+      "previousSuccess": "2026-12-22T10:31:50Z"
+    },
+    {
+      "id": "93fe8772-ab21-4ad9-872e-a389c84dbfb5",
+      "name": "Орловский Вестник (Orlovskiy Vestnik)",
+      "country": "RU",
+      "checked": "2026-12-24T10:33:16Z",
+      "previousSuccess": "2026-12-22T09:10:08Z"
+    },
+    {
+      "id": "63b86021-7d2a-42cd-aff8-96860a0bc8d5",
+      "name": "云梦音乐台",
+      "country": "CN",
+      "checked": "2026-12-24T07:13:41Z",
+      "previousSuccess": "2026-12-22T03:41:17Z"
+    },
+    {
+      "id": "57c4f8b9-0262-4c02-adeb-e68c982f8445",
+      "name": "信阳平桥广播",
+      "country": "CN",
+      "checked": "2026-12-23T23:48:31Z",
+      "previousSuccess": "2026-12-21T23:41:18Z"
+    },
+    {
+      "id": "4882c582-3d0e-4ec7-8f16-fd8e31271440",
+      "name": "红安县电台（HLS）",
+      "country": "CN",
+      "checked": "2026-12-24T11:28:07Z",
+      "previousSuccess": "2026-12-19T16:50:25Z"
+    },
+    {
+      "id": "c61a3468-ebd7-4ba2-b8be-5142f3763745",
+      "name": "蒙自市广播电台（HLS）",
+      "country": "CN",
+      "checked": "2026-12-24T11:26:11Z",
+      "previousSuccess": "2026-12-14T11:24:52Z"
+    },
+    {
+      "id": "ff58ca2c-dc6b-4f58-bfb4-8e7d964e0adb",
+      "name": "辽宁经济广播",
+      "country": "CN",
+      "checked": "2026-12-24T07:48:45Z",
+      "previousSuccess": "2026-12-20T06:03:38Z"
+    },
+    {
+      "id": "48c485bc-c617-47cf-bb50-42c7142441f1",
+      "name": "邢台爱在104（沙河市融媒体中心）",
+      "country": "CN",
+      "checked": "2026-12-24T07:48:29Z",
+      "previousSuccess": "2026-12-18T04:57:35Z"
+    },
+    {
+      "id": "b6bf843b-7c9a-4f2a-99b9-520cc594a71f",
+      "name": "青岛经典音乐广播",
+      "country": "CN",
+      "checked": "2026-12-23T20:51:39Z",
+      "previousSuccess": "2026-12-15T19:46:53Z"
+    }
+  ]
+}

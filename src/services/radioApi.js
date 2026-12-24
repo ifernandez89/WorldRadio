@@ -10,6 +10,47 @@ let preferredMirrorIdx = 0;
 
 const responseCache = new Map();
 const CACHE_TTL_MS = 3 * 60 * 1000;
+const unavailable = new Map();
+const pendingChecks = new Map();
+
+export function temporarilyUnavailable(station) {
+  const url = station.url_resolved || station.url;
+  if (!unavailable.has(url)) return false;
+  if (unavailable.get(url) > Date.now()) return true;
+  unavailable.delete(url);
+  return false;
+}
+
+// Only check a stream after a playback failure. CORS, unsupported HEAD and
+// transient errors are inconclusive. Never delete favorites or history.
+export async function confirmUnavailable(station) {
+  const url = station?.url_resolved || station?.url;
+  if (!url?.startsWith('https://') || station.hls) return false;
+  if (pendingChecks.has(url) || !globalThis.AbortSignal?.timeout) return false;
+  const check = AbortSignal.timeout(5000);
+  pendingChecks.set(url, check);
+  try {
+    const res = await fetch(url, {
+      method: 'HEAD', credentials: 'omit', cache: 'no-store',
+      signal: check,
+    });
+    if (![404, 410].includes(res.status) || pendingChecks.get(url) !== check) return false;
+    for (const [key, until] of unavailable) if (until <= Date.now()) unavailable.delete(key);
+    unavailable.set(url, Date.now() + 15 * 60 * 1000);
+    responseCache.clear();
+    return true;
+  } catch {
+    return false;
+  } finally {
+    if (pendingChecks.get(url) === check) pendingChecks.delete(url);
+  }
+}
+
+export function stationPlaying(station) {
+  const url = station.url_resolved || station.url;
+  pendingChecks.delete(url);
+  if (unavailable.delete(url)) responseCache.clear();
+}
 
 function getCache(key) {
   const hit = responseCache.get(key);
@@ -173,7 +214,10 @@ export async function searchStations({
   const cleaned = [];
 
   for (const item of Array.isArray(raw) ? raw : []) {
+    // Some mirrors may return offline rows even with hidebroken=true.
+    if ([0, '0', false].includes(item.lastcheckok)) continue;
     const s = sanitizeStation(item);
+    if (temporarilyUnavailable(s)) continue;
     if (!isPlayableStreamUrl(s.url_resolved)) continue;
     if (httpsOnly && !s.isHttps) continue;
 
@@ -194,7 +238,7 @@ export async function searchStations({
     nextOffset: offset + fetchLimit,
   };
 
-  setCache(cacheKey, result);
+  if (!unavailable.size) setCache(cacheKey, result);
   return result;
 }
 

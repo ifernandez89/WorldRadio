@@ -15,6 +15,8 @@ import {
   discoverMirrors,
   fetchCountries,
   fetchGlobalStats,
+  confirmUnavailable,
+  stationPlaying,
   fetchRandomStation,
   searchStations,
 } from './services/radioApi.js';
@@ -191,6 +193,7 @@ const engine = new RadioAudioEngine({
   onStateChange: ({ mode, status, station, localTrack, volume, muted }) => {
     state.playbackMode = mode;
     state.playerStatus = status;
+    if (status === 'playing' && mode === 'radio' && station) stationPlaying(station);
     state.currentStation = mode === 'radio' ? station : null;
     state.currentLocalTrack = mode === 'local' ? localTrack : null;
     renderTunerState({ mode, status, station, localTrack, volume, muted });
@@ -198,9 +201,19 @@ const engine = new RadioAudioEngine({
     syncActiveCards();
     syncActiveLocalRows();
   },
-  onError: (msg) => {
+  onError: (msg, station) => {
     el.tunerErrorMsg.textContent = msg;
     el.tunerError.hidden = false;
+    if (state.playbackMode !== 'radio' || !station) return;
+    confirmUnavailable(station).then(confirmed => {
+      if (!confirmed) return;
+      const url = station.url_resolved || station.url;
+      state.stations = state.stations.filter(s => (s.url_resolved || s.url) !== url);
+      if (state.view === 'explore') {
+        renderStationList(state.stations);
+        el.resultsSummary.textContent = `${state.stations.length} emisoras disponibles`;
+      }
+    });
   },
   onTimeUpdate: ({ currentTime, duration, track }) => {
     if (state.playbackMode !== 'local') return;
