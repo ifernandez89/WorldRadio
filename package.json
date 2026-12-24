@@ -1,6 +1,6 @@
 {
   "name": "world-radio",
-  "version": "1.5.2",
+  "version": "1.5.3",
   "private": true,
   "type": "module",
   "description": "Explorador mundial de +45.000 emisoras de radio en vivo, reproductor local con FFT y APK Android",

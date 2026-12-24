@@ -2,6 +2,12 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.3] - 2026-12-24
+
+### Corregido
+- En navegadores compatibles, si el intento con CORS para el visualizador falla o demora más de 3,5 segundos, la radio vuelve a intentar la reproducción directa. Tiene 13 segundos propios y hasta 7 extra si ya hay audio almacenado en el búfer.
+- El mensaje de espera indica que el audio no arrancó. La consola registra los reintentos y el estado del reproductor al vencer el plazo.
+
 ## [1.5.2] - 2026-12-24
 
 ### Añadido

@@ -302,22 +302,31 @@ export class RadioAudioEngine {
     this._updateMediaSessionMetadata(station);
     reportStationClick(station.stationuuid);
 
-    this._watchdog = setTimeout(() => {
-      if (seq !== this._playSeq) return;
-      if (this.status === 'loading') {
+    const isHls = Boolean(station.hls) || streamUrl.toLowerCase().includes('.m3u8');
+    const watchStartup = (extended = false) => {
+      this._watchdog = setTimeout(() => {
+        if (seq !== this._playSeq || this.status !== 'loading') return;
+        if (!extended && !isHls && this.audio.buffered.length) {
+          watchStartup(true);
+          return;
+        }
+        console.warn('WorldRadio: inicio agotado', {
+          mode: isHls ? 'hls' : 'direct', extended,
+          readyState: this.audio.readyState, networkState: this.audio.networkState,
+          mediaError: this.audio.error?.code,
+        });
         this._playSeq++;
         this.stopAudioOnly();
-        this._handleStreamFailure('Tiempo de espera agotado (la radio no respondió). Probá con otra emisora.');
-      }
-    }, 13000);
-
-    const isHls = Boolean(station.hls) || streamUrl.toLowerCase().includes('.m3u8');
+        this._handleStreamFailure('Tiempo de espera agotado al iniciar el audio. Probá reconectar la emisora.');
+      }, extended ? 7000 : 13000);
+    };
 
     try {
       if (this.audio.captureStream) {
         try { this._context(); } catch { /* native radio still works */ }
       }
       if (isHls) {
+        watchStartup();
         const Hls = await loadHls();
         if (seq !== this._playSeq) return;
         if (Hls.isSupported()) {
@@ -349,17 +358,25 @@ export class RadioAudioEngine {
       if (!isHls && this.audio.captureStream && this._audioCtx && !isNativeCapacitorApp()) {
         this._tryingCors = true;
         this.audio.crossOrigin = 'anonymous';
+        let timer;
         try {
           this.audio.src = streamUrl;
-          await this.audio.play();
-          return;
-        } catch {
+          const started = await Promise.race([
+            this.audio.play().then(() => true),
+            new Promise(resolve => { timer = setTimeout(() => resolve(false), 3500); }),
+          ]);
+          if (started || seq !== this._playSeq || this.status === 'playing') return;
+          console.debug('WorldRadio: intento CORS demorado, reintentando directo');
+        } catch (err) {
           if (seq !== this._playSeq) return;
-          this.audio.removeAttribute('crossorigin');
+          console.debug('WorldRadio: intento CORS fallido, reintentando directo', err?.name);
         } finally {
+          clearTimeout(timer);
           if (seq === this._playSeq) this._tryingCors = false;
         }
+        this.audio.removeAttribute('crossorigin');
       }
+      watchStartup();
       this.audio.src = streamUrl;
       this.audio.load();
       await this.audio.play();
