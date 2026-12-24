@@ -329,7 +329,7 @@ function renderGenreRack() {
     const active = state.genreId === g.id;
     const btn = document.createElement('button');
     btn.type = 'button';
-    btn.className = `genre-pad${active ? ' is-active' : ''}`;
+    btn.className = `genre-pad${g.special ? ' is-special' : ''}${active ? ' is-active' : ''}`;
     btn.dataset.accent = g.accent;
     btn.setAttribute('aria-pressed', String(active));
     btn.innerHTML = `<span class="pad-dot" aria-hidden="true"></span><span>${escapeHtml(g.label)}</span>`;

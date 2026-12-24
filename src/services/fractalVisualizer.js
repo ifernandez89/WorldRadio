@@ -519,6 +519,9 @@ function computeStationProfile(station) {
   } else if (/rock|metal|punk|indie/.test(tags)) {
     bpm = 122;
     energy = 0.84;
+  } else if (/cumbia|salsa|bachata|tropi|cuarteto|chicha/.test(tags)) {
+    bpm = 98;
+    energy = 0.82;
   } else if (/reggae|dub|ska|hip|rap/.test(tags)) {
     bpm = 92;
     energy = 0.76;

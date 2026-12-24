@@ -2,6 +2,16 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.2] - 2026-12-24
+
+### Añadido
+- **Etiqueta especial «Cumbia» en la Banda de Géneros**, con acento dorado propio para filtrar emisoras con el tag `cumbia` desde la pantalla principal.
+- Perfil de ritmo y energía específico para `cumbia` (y géneros tropicales afines) en el visualizador fractal.
+
+### Mejorado
+- **Actualización automática del APK descargable en cada commit a `main`**: `.github/workflows/build-apk.yml` ahora incrementa `versionCode` y agrega número de compilación y commit al `versionName` en cada ejecución, y actualiza automáticamente la GitHub Release `latest` con descarga directa de `WorldRadio.apk` y `WorldRadio.apk.sha256` además del artifact `WorldRadio-APK`.
+- Actualizada la versión de caché del Service Worker (`worldradio-shell-v10`).
+
 ## [1.5.1] - 2026-12-16
 
 - El APK abre **Local** al iniciar sin conexión. Al recuperar internet, el directorio vuelve a estar disponible sin interrumpir tu música.

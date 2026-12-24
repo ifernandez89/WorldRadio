@@ -12,6 +12,8 @@
   --accent-signal-glow: rgba(255, 90, 31, 0.42);
   --accent-mint: #27e8a7;
   --accent-mint-soft: rgba(39, 232, 167, 0.14);
+  --accent-gold: #f6c445;
+  --accent-gold-soft: rgba(246, 196, 69, 0.16);
   --accent-danger: #ff4757;
 
   --text-primary: #f4f2ec;
@@ -1556,6 +1558,33 @@ body.fractal-fs-open {
 .genre-pad.is-active[data-accent='mint'] .pad-dot {
   background: var(--accent-mint);
   box-shadow: 0 0 8px var(--accent-mint);
+}
+
+.genre-pad.is-special {
+  color: #f7df9d;
+  border-color: rgba(246, 196, 69, 0.36);
+  background: linear-gradient(180deg, rgba(246, 196, 69, 0.12) 0%, #14171e 100%);
+}
+
+.genre-pad.is-special .pad-dot {
+  background: rgba(246, 196, 69, 0.85);
+  box-shadow: 0 0 6px rgba(246, 196, 69, 0.45);
+}
+
+.genre-pad.is-special:hover {
+  color: var(--text-primary);
+  border-color: rgba(246, 196, 69, 0.6);
+}
+
+.genre-pad.is-active[data-accent='gold'] {
+  color: var(--text-primary);
+  border-color: rgba(246, 196, 69, 0.72);
+  background: linear-gradient(180deg, rgba(246, 196, 69, 0.24), rgba(246, 196, 69, 0.08));
+}
+
+.genre-pad.is-active[data-accent='gold'] .pad-dot {
+  background: var(--accent-gold);
+  box-shadow: 0 0 8px var(--accent-gold);
 }
 
 /* ==================== COLLECTION BAR ==================== */

@@ -17,6 +17,7 @@ export const FEATURED_COUNTRIES = [
 
 export const GENRE_PRESETS = [
   { id: '', label: 'Destacadas', tag: '', accent: 'amber' },
+  { id: 'cumbia', label: 'Cumbia', tag: 'cumbia', accent: 'gold', special: true },
   { id: 'techno', label: 'Techno', tag: 'techno', accent: 'amber' },
   { id: 'house', label: 'House', tag: 'house', accent: 'amber' },
   { id: 'reggae', label: 'Reggae', tag: 'reggae', accent: 'mint' },
