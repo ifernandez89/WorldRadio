@@ -2,6 +2,11 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.4] - 2026-12-24
+
+### Corregido
+- [WR-001](docs/edge-159-mp3.md). Inicio de MP3 en vivo en Edge 159 mediante Media Source Extensions. Si la emisora no permite este método, el reproductor directo dispone de más tiempo según el bitrate.
+
 ## [1.5.3] - 2026-12-24
 
 ### Corregido

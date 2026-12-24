@@ -1,6 +1,7 @@
 import { createMeter, createSound, inspectTrack } from './sound.js';
 import { reportStationClick } from './radioApi.js';
 import { getCountryLabel } from '../data/presets.js';
+import { needsMp3Bridge, openLiveMp3 } from './liveMp3.js';
 
 let hlsModulePromise = null;
 async function loadHls() {
@@ -87,6 +88,7 @@ export class RadioAudioEngine {
 
     this.audio.addEventListener('error', () => {
       if (this.mode !== 'radio') return;
+      if (this._mp3Fallback && this.audio.error) return this._mp3Fallback(this.audio.error);
       if (!this.currentStation || this._tryingCors || !this.audio.error) return;
       this._clearWatchdog();
       this._handleStreamFailure('No se pudo conectar con esta emisora. Puede estar caída o bloqueada por CORS/HTTPS.');
@@ -188,13 +190,16 @@ export class RadioAudioEngine {
   }
 
   _releaseRadio() {
+    this._mp3Fallback = null;
+    this._closeMp3?.();
+    this._closeMp3 = null;
     this.radioSource?.disconnect();
     this.capture?.getTracks().forEach(track => track.stop());
     this.radioSource = this.capture = this.radioMeter = null;
   }
 
   _captureRadio() {
-    if (this.radioSource || (!this.audio.crossOrigin && !this.hls)) return;
+    if (this.radioSource || (!this.audio.crossOrigin && !this.hls && !this._closeMp3)) return;
     try {
       const ctx = this._context();
       this.capture = this.audio.captureStream();
@@ -303,6 +308,10 @@ export class RadioAudioEngine {
     reportStationClick(station.stationuuid);
 
     const isHls = Boolean(station.hls) || streamUrl.toLowerCase().includes('.m3u8');
+    const edgeMp3 = !isHls && !isNativeCapacitorApp() && needsMp3Bridge(station);
+    const directTimeout = edgeMp3
+      ? Math.min(180000, Math.max(30000, 15000 + 8400000 / (Number(station.bitrate) || 96)))
+      : 13000;
     const watchStartup = (extended = false) => {
       this._watchdog = setTimeout(() => {
         if (seq !== this._playSeq || this.status !== 'loading') return;
@@ -318,7 +327,7 @@ export class RadioAudioEngine {
         this._playSeq++;
         this.stopAudioOnly();
         this._handleStreamFailure('Tiempo de espera agotado al iniciar el audio. Probá reconectar la emisora.');
-      }, extended ? 7000 : 13000);
+      }, extended ? 7000 : directTimeout);
     };
 
     try {
@@ -354,6 +363,29 @@ export class RadioAudioEngine {
           });
           return;
         }
+      }
+      if (edgeMp3) {
+        const fallback = (err) => {
+          if (seq !== this._playSeq || this._mp3Fallback !== fallback) return;
+          console.debug('WorldRadio: MP3 directo en Edge', err?.name);
+          this._clearWatchdog();
+          this._releaseRadio();
+          this._setStatus('loading', 'Esperando audio de Edge...');
+          watchStartup();
+          this.audio.src = streamUrl;
+          this.audio.load();
+          this.audio.play().catch(error => {
+            if (seq === this._playSeq) this._handleStreamFailure(this._formatPlayError(error));
+          });
+        };
+        this._mp3Fallback = fallback;
+        this._watchdog = setTimeout(fallback, 8000);
+        try {
+          this._closeMp3 = openLiveMp3(this.audio, streamUrl, fallback);
+        } catch (err) {
+          fallback(err);
+        }
+        return;
       }
       if (!isHls && this.audio.captureStream && this._audioCtx && !isNativeCapacitorApp()) {
         this._tryingCors = true;
