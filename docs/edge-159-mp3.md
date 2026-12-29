@@ -24,10 +24,12 @@ Son observaciones individuales. En otra prueba Edge esperaba con 768 KiB y arran
 
 Solo para Edge de escritorio identificado por Edg/159, MP3 sin HLS y con soporte MediaSource audio/mpeg. Se alimenta SourceBuffer por bloques y se recorta el audio ya reproducido. Se cancela la lectura al pausar o cambiar de emisora. Sin CORS, ante error o tras 8 s sin arranque, se intenta una vez el reproductor directo con un plazo de aproximadamente 1 MiB al bitrate anunciado más 15 s, limitado a 30–180 s. Este camino puede tardar más de un minuto. Las demás versiones conservan el flujo habitual.
 
-### Actualización 1.5.6 (29 de diciembre de 2026 · Aspen 102.3 / StreamTheWorld)
+### Actualización 1.5.6–1.5.7 (29 de diciembre de 2026 · Aspen 102.3 / StreamTheWorld)
 
 En emisoras servidas por Triton Digital / StreamTheWorld (`MediaGateway 6.17.1`, como Aspen 102.3 a 96 kbps), una solicitud `fetch()` con `User-Agent` de navegador Chromium/Edge y sin cabecera `Range: bytes=0-` recibe exactamente 32 KiB (~2,7 s de audio) y luego un cierre limpio (`EOF`). Tampoco es viable añadir `Range` en `fetch()`, ya que dispara un preflight CORS `OPTIONS` que ni el redirector ni el nodo de borde autorizan en `Access-Control-Allow-Headers`.
 
-En 1.5.4–1.5.5, el puente MSE llamaba a `source.endOfStream()` tras ese corte temprano, por lo que la radio arrancaba y se cortaba a los pocos segundos sin pasar al reproductor directo. Desde 1.5.6, un cierre de stream en vivo en `liveMp3.js` siempre se trata como fallo y activa el reproductor directo `<audio>` (que envía `Range: bytes=0-` de forma nativa y mantiene el flujo continuo con el plazo extendido de Edge). Si el corte ocurre antes de recibir 256 KiB, la URL queda marcada para usar el reproductor directo durante la sesión, y el visor indica «Esperando audio de Edge...» durante el llenado del búfer.
+Al mismo tiempo, pasar al reproductor `<audio>` directo en Edge 159 tropieza con la regresión `#5858` (a 96 kbps el búfer queda cargando indefinidamente o demora más de un minuto). Sin embargo, las emisoras de StreamTheWorld publican un stream HLS AAC oficial con CORS abierto (`https://playerservices.streamtheworld.com/api/livestream-redirect/<MOUNT>AAC.m3u8`, p. ej. `ASPENAAC.m3u8`, segmentos ADTS AAC con marca ID3).
+
+Desde **1.5.7**, en Edge 159, las emisoras MP3 de `streamtheworld.com` intentan primero su playlist HLS AAC equivalente a través de `hls.js`, lo que evita tanto el corte de 32 KiB como la regresión MP3 de Edge 159 y arranca en ~1–2 s. Si la emisora no dispone de variante HLS (p. ej. 403) o falla antes de reproducir, se marca como no disponible en la sesión y el motor continúa automáticamente con el flujo MSE y el reproductor directo de 1.5.6.
 
 Ejecutar `node --test` y `npm run build`. Al evaluar una versión nueva de Edge, repetir la prueba de audio directo antes de ampliar o retirar la excepción. Validar también una emisora sin CORS y el cambio de estación durante la carga.

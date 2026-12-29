@@ -1,7 +1,13 @@
 import { createMeter, createSound, inspectTrack } from './sound.js';
 import { reportStationClick } from './radioApi.js';
 import { getCountryLabel } from '../data/presets.js';
-import { isDirectOnlyMp3, needsMp3Bridge, openLiveMp3 } from './liveMp3.js';
+import {
+  isDirectOnlyMp3,
+  markFailedHlsUrl,
+  needsMp3Bridge,
+  openLiveMp3,
+  streamTheWorldHlsUrl,
+} from './liveMp3.js';
 
 let hlsModulePromise = null;
 async function loadHls() {
@@ -16,7 +22,7 @@ export function isNativeCapacitorApp() {
 }
 
 export class RadioAudioEngine {
-  constructor({ onStateChange, onError, onTimerTick, onTimeUpdate, onTrackEnded } = {}) {
+  constructor({ onStateChange, onError, onTimerTick, onTimeUpdate, onTrackEnded, loadHls: hlsLoader } = {}) {
     // 1) Dedicated element for online radio streams
     // Keep native playback available if the station rejects anonymous CORS requests.
     this.audio = document.createElement('audio');
@@ -51,6 +57,7 @@ export class RadioAudioEngine {
     this.onTimerTick = onTimerTick || (() => {});
     this.onTimeUpdate = onTimeUpdate || (() => {});
     this.onTrackEnded = onTrackEnded || (() => {});
+    this._loadHls = hlsLoader || loadHls;
 
     this._watchdog = null;
     this._playSeq = 0;
@@ -344,66 +351,112 @@ export class RadioAudioEngine {
       if (this.audio.captureStream) {
         try { this._context(); } catch { /* native radio still works */ }
       }
-      if (isHls) {
-        watchStartup();
-        const Hls = await loadHls();
-        if (seq !== this._playSeq) return;
-        if (Hls.isSupported()) {
-          const hls = new Hls({
-            enableWorker: true,
-            lowLatencyMode: true,
-            manifestLoadingTimeOut: 9000,
-            fragLoadingTimeOut: 9000,
-          });
-          this.hls = hls;
-          hls.loadSource(streamUrl);
-          hls.attachMedia(this.audio);
-          hls.on(Hls.Events.MANIFEST_PARSED, () => {
-            if (seq !== this._playSeq) return;
-            this.audio.play().catch((err) => {
-              if (seq !== this._playSeq) return;
-              this._handleStreamFailure(this._formatPlayError(err));
-            });
-          });
-          hls.on(Hls.Events.ERROR, (_, data) => {
-            if (seq !== this._playSeq) return;
-            if (data?.fatal) {
-              this._handleStreamFailure('Error de stream HLS en esta emisora. Probá otra señal.');
-            }
-          });
-          return;
+      const startHls = async (hlsUrl, onHlsFallback = null) => {
+        let fallbackTriggered = false;
+        const triggerFallback = (reason) => {
+          if (!onHlsFallback || fallbackTriggered || seq !== this._playSeq) return false;
+          fallbackTriggered = true;
+          markFailedHlsUrl(hlsUrl);
+          this._clearWatchdog();
+          this._destroyHls();
+          console.debug('WorldRadio: HLS alternativo falló, volviendo a MP3', reason);
+          onHlsFallback();
+          return true;
+        };
+
+        if (onHlsFallback) {
+          this._watchdog = setTimeout(() => {
+            if (seq !== this._playSeq || this.status !== 'loading') return;
+            triggerFallback('timeout');
+          }, 10000);
+        } else {
+          watchStartup();
         }
+
+        let Hls;
+        try {
+          Hls = await this._loadHls();
+        } catch (err) {
+          if (triggerFallback(err?.message || 'loadHls')) return true;
+          throw err;
+        }
+        if (seq !== this._playSeq) return true;
+        if (!Hls.isSupported()) {
+          if (triggerFallback('unsupported')) return true;
+          return false;
+        }
+
+        const hls = new Hls({
+          enableWorker: true,
+          lowLatencyMode: true,
+          manifestLoadingTimeOut: 9000,
+          fragLoadingTimeOut: 9000,
+        });
+        this.hls = hls;
+        hls.loadSource(hlsUrl);
+        hls.attachMedia(this.audio);
+        hls.on(Hls.Events.MANIFEST_PARSED, () => {
+          if (seq !== this._playSeq || fallbackTriggered) return;
+          this.audio.play().catch((err) => {
+            if (seq !== this._playSeq || fallbackTriggered) return;
+            if (err?.name !== 'NotAllowedError' && triggerFallback(err?.name || 'play')) return;
+            this._handleStreamFailure(this._formatPlayError(err));
+          });
+        });
+        hls.on(Hls.Events.ERROR, (_, data) => {
+          if (seq !== this._playSeq || fallbackTriggered) return;
+          if (data?.fatal) {
+            if (this.status !== 'playing' && triggerFallback(data?.details || data?.type)) return;
+            this._handleStreamFailure('Error de stream HLS en esta emisora. Probá otra señal.');
+          }
+        });
+        return true;
+      };
+
+      if (isHls) {
+        if (await startHls(streamUrl)) return;
       }
       if (edgeMp3) {
-        const fallback = (err) => {
-          if (seq !== this._playSeq || this._mp3Fallback !== fallback) return;
-          console.debug('WorldRadio: MP3 directo en Edge', err?.message || err?.name);
-          this._clearWatchdog();
-          this._releaseRadio();
-          this._setStatus('loading', 'Esperando audio de Edge...');
-          watchStartup();
-          this._switchingSource = true;
+        const startEdgeMp3 = () => {
+          if (seq !== this._playSeq) return;
+          const fallback = (err) => {
+            if (seq !== this._playSeq || this._mp3Fallback !== fallback) return;
+            console.debug('WorldRadio: MP3 directo en Edge', err?.message || err?.name);
+            this._clearWatchdog();
+            this._releaseRadio();
+            this._setStatus('loading', 'Esperando audio de Edge...');
+            watchStartup();
+            this._switchingSource = true;
+            try {
+              this.audio.src = streamUrl;
+              this.audio.load();
+              this.audio.play().catch(error => {
+                if (seq === this._playSeq) this._handleStreamFailure(this._formatPlayError(error));
+              });
+            } finally {
+              this._switchingSource = false;
+            }
+          };
+          this._mp3Fallback = fallback;
+          if (isDirectOnlyMp3(streamUrl)) {
+            fallback(new Error('Direct MP3 cached'));
+            return;
+          }
+          this._watchdog = setTimeout(fallback, 8000);
           try {
-            this.audio.src = streamUrl;
-            this.audio.load();
-            this.audio.play().catch(error => {
-              if (seq === this._playSeq) this._handleStreamFailure(this._formatPlayError(error));
-            });
-          } finally {
-            this._switchingSource = false;
+            this._closeMp3 = openLiveMp3(this.audio, streamUrl, fallback);
+          } catch (err) {
+            fallback(err);
           }
         };
-        this._mp3Fallback = fallback;
-        if (isDirectOnlyMp3(streamUrl)) {
-          fallback(new Error('Direct MP3 cached'));
+
+        const stwHls = streamTheWorldHlsUrl(streamUrl);
+        if (stwHls) {
+          console.debug('WorldRadio: usando HLS de StreamTheWorld en Edge', stwHls);
+          await startHls(stwHls, startEdgeMp3);
           return;
         }
-        this._watchdog = setTimeout(fallback, 8000);
-        try {
-          this._closeMp3 = openLiveMp3(this.audio, streamUrl, fallback);
-        } catch (err) {
-          fallback(err);
-        }
+        startEdgeMp3();
         return;
       }
       if (!isHls && this.audio.captureStream && this._audioCtx && !isNativeCapacitorApp()) {

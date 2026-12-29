@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RadioAudioEngine } from '../src/services/audioEngine.js';
-import { isDirectOnlyMp3, needsMp3Bridge, resetDirectOnlyMp3 } from '../src/services/liveMp3.js';
+import { isDirectOnlyMp3, needsMp3Bridge, resetDirectOnlyMp3, streamTheWorldHlsUrl } from '../src/services/liveMp3.js';
 
 const station = { url: 'https://example.invalid/live' };
 const mp3 = { ...station, codec: 'MP3', bitrate: 128 };
@@ -57,7 +57,7 @@ test('pausar Edge libera el objeto y cancela la reconexión pendiente', async t 
 
 test('corte temprano en MSE (32 KiB) pasa a audio directo y recuerda la URL en la sesión', async t => {
   const { engine } = edge(t);
-  const aspen = { url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/ASPEN.mp3', codec: 'MP3', bitrate: 96 };
+  const shortEof = { url: 'https://radio.example.invalid/live.mp3', codec: 'MP3', bitrate: 96 };
   const details = [];
   engine.onStateChange = ({ status, detail }) => details.push({ status, detail });
 
@@ -108,18 +108,18 @@ test('corte temprano en MSE (32 KiB) pasa a audio directo y recuerda la URL en l
     };
   });
 
-  t.mock.method(URL, 'createObjectURL', () => 'blob:aspen');
+  t.mock.method(URL, 'createObjectURL', () => 'blob:short-eof');
   const release = t.mock.method(URL, 'revokeObjectURL', () => {});
 
-  await engine.play(aspen);
+  await engine.play(shortEof);
   activeSource.dispatchEvent(new Event('sourceopen'));
   // Drain microtasks for fetch -> 2 chunks -> playing -> EOF -> fallback
   for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
 
   assert.equal(fetchCount, 1);
   assert.equal(release.mock.callCount(), 1);
-  assert.equal(isDirectOnlyMp3(aspen.url), true);
-  assert.equal(engine.audio.src, aspen.url);
+  assert.equal(isDirectOnlyMp3(shortEof.url), true);
+  assert.equal(engine.audio.src, shortEof.url);
   assert.equal(engine.status, 'loading');
   assert.equal(details.at(-1).detail, 'Esperando audio de Edge...');
 
@@ -130,10 +130,70 @@ test('corte temprano en MSE (32 KiB) pasa a audio directo y recuerda la URL en l
   assert.equal(engine.status, 'playing');
 
   // Re-playing the same station in the session skips MSE and goes straight to direct audio
-  await engine.play(aspen);
+  await engine.play(shortEof);
   assert.equal(fetchCount, 1);
-  assert.equal(engine.audio.src, aspen.url);
+  assert.equal(engine.audio.src, shortEof.url);
   assert.equal(engine.status, 'loading');
+});
+
+test('Edge 159 usa HLS AAC en StreamTheWorld (Aspen 102.3) y vuelve a MP3 si HLS falla', async t => {
+  assert.equal(
+    streamTheWorldHlsUrl('https://playerservices.streamtheworld.com/api/livestream-redirect/ASPEN.mp3'),
+    'https://playerservices.streamtheworld.com/api/livestream-redirect/ASPENAAC.m3u8'
+  );
+  assert.equal(
+    streamTheWorldHlsUrl('https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_DANCE_SC'),
+    'https://playerservices.streamtheworld.com/api/livestream-redirect/LOS40_DANCEAAC.m3u8'
+  );
+  assert.equal(
+    streamTheWorldHlsUrl('https://24273.live.streamtheworld.com/ASPEN.mp3'),
+    'https://playerservices.streamtheworld.com/api/livestream-redirect/ASPENAAC.m3u8'
+  );
+  assert.equal(streamTheWorldHlsUrl('https://example.invalid/live.mp3'), null);
+
+  const { engine } = edge(t);
+  const loadedSources = [];
+  let lastHls = null;
+  class FakeHls {
+    static isSupported() { return true; }
+    static Events = { MANIFEST_PARSED: 'manifestParsed', ERROR: 'error' };
+    constructor() {
+      this.handlers = new Map();
+      lastHls = this;
+    }
+    loadSource(url) { loadedSources.push(url); }
+    attachMedia() {}
+    on(evt, fn) { this.handlers.set(evt, fn); }
+    emit(evt, data) { this.handlers.get(evt)?.(evt, data); }
+    destroy() { this.destroyed = true; }
+  }
+  engine._loadHls = async () => FakeHls;
+
+  const aspen = {
+    url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/ASPEN.mp3',
+    codec: 'MP3',
+    bitrate: 96,
+  };
+  await engine.play(aspen);
+  assert.deepEqual(loadedSources, ['https://playerservices.streamtheworld.com/api/livestream-redirect/ASPENAAC.m3u8']);
+  lastHls.emit('manifestParsed');
+  engine.audio.dispatchEvent(new Event('playing'));
+  assert.equal(engine.status, 'playing');
+
+  // A StreamTheWorld station whose HLS returns fatal error falls back to MSE and skips HLS next time
+  t.mock.method(URL, 'createObjectURL', () => 'blob:fallback-mse');
+  t.mock.method(URL, 'revokeObjectURL', () => {});
+  const noHls = {
+    url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/NOHLS.mp3',
+    codec: 'MP3',
+    bitrate: 128,
+  };
+  await engine.play(noHls);
+  assert.equal(loadedSources.at(-1), 'https://playerservices.streamtheworld.com/api/livestream-redirect/NOHLSAAC.m3u8');
+  lastHls.emit('error', { fatal: true, details: 'manifestLoadError' });
+  assert.equal(lastHls.destroyed, true);
+  assert.equal(engine.audio.src, 'blob:fallback-mse');
+  assert.equal(streamTheWorldHlsUrl(noHls.url), null);
 });
 
 function setup(t) {

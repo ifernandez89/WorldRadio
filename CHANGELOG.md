@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.7] - 2026-12-29
+
+### Corregido
+- En Edge 159 ([WR-001](docs/edge-159-mp3.md)), las emisoras MP3 servidas por StreamTheWorld / Triton Digital (como **Aspen 102.3**, Los 40 o Cadena Dial) reproducen automáticamente su stream **HLS AAC** equivalente (`<MOUNT>AAC.m3u8`) mediante `hls.js`. Esto evita tanto el corte de 32 KiB del puente `fetch()` como el bloqueo en carga del `<audio>` MP3 directo en Edge 159, iniciando en ~1–2 segundos.
+- Si una emisora de StreamTheWorld no ofrece variante HLS o falla antes de reproducir, se descarta para la sesión y vuelve automáticamente al flujo MSE/directo.
+- Actualizada la versión de caché del Service Worker (`worldradio-shell-v11`).
+
 ## [1.5.6] - 2026-12-29
 
 ### Corregido
