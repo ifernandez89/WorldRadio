@@ -1,12 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { RadioAudioEngine } from '../src/services/audioEngine.js';
-import { needsMp3Bridge } from '../src/services/liveMp3.js';
+import { isDirectOnlyMp3, needsMp3Bridge, resetDirectOnlyMp3 } from '../src/services/liveMp3.js';
 
 const station = { url: 'https://example.invalid/live' };
 const mp3 = { ...station, codec: 'MP3', bitrate: 128 };
 
 function edge(t) {
+  resetDirectOnlyMp3();
   const fixture = setup(t);
   window.navigator = { userAgent: 'Edg/159.0.4402.78' };
   window.MediaSource = class extends EventTarget {
@@ -52,6 +53,87 @@ test('pausar Edge libera el objeto y cancela la reconexión pendiente', async t 
   assert.equal(release.mock.callCount(), 1);
   assert.equal(attempts.length, 1);
   assert.equal(engine.status, 'paused');
+});
+
+test('corte temprano en MSE (32 KiB) pasa a audio directo y recuerda la URL en la sesión', async t => {
+  const { engine } = edge(t);
+  const aspen = { url: 'https://playerservices.streamtheworld.com/api/livestream-redirect/ASPEN.mp3', codec: 'MP3', bitrate: 96 };
+  const details = [];
+  engine.onStateChange = ({ status, detail }) => details.push({ status, detail });
+
+  // Simulate captureStream failing on MediaSource + synchronous pause during load()
+  engine.audio.captureStream = () => { throw new Error('not supported'); };
+  engine.audio.load = () => {
+    engine.audio.paused = true;
+    engine.audio.currentSrc = engine.audio.src;
+    engine.audio.dispatchEvent(new Event('pause'));
+  };
+
+  let activeSource;
+  window.MediaSource = class extends EventTarget {
+    static isTypeSupported(type) { return type === 'audio/mpeg'; }
+    constructor() {
+      super();
+      activeSource = this;
+    }
+    addSourceBuffer() {
+      const buf = new EventTarget();
+      buf.buffered = { length: 1, start: () => 0 };
+      buf.appendBuffer = () => queueMicrotask(() => buf.dispatchEvent(new Event('updateend')));
+      buf.remove = () => queueMicrotask(() => buf.dispatchEvent(new Event('updateend')));
+      return buf;
+    }
+    endOfStream() {
+      throw new Error('no debe llamar a endOfStream en una radio en vivo');
+    }
+  };
+
+  let fetchCount = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    fetchCount++;
+    const chunks = [new Uint8Array(16384), new Uint8Array(16384)];
+    let idx = 0;
+    return {
+      ok: true,
+      body: {
+        getReader: () => ({
+          async read() {
+            if (idx < chunks.length) return { done: false, value: chunks[idx++] };
+            // Simulate that audio already started playing before EOF arrives
+            engine.audio.dispatchEvent(new Event('playing'));
+            return { done: true, value: undefined };
+          },
+        }),
+      },
+    };
+  });
+
+  t.mock.method(URL, 'createObjectURL', () => 'blob:aspen');
+  const release = t.mock.method(URL, 'revokeObjectURL', () => {});
+
+  await engine.play(aspen);
+  activeSource.dispatchEvent(new Event('sourceopen'));
+  // Drain microtasks for fetch -> 2 chunks -> playing -> EOF -> fallback
+  for (let i = 0; i < 10; i++) await new Promise(resolve => setImmediate(resolve));
+
+  assert.equal(fetchCount, 1);
+  assert.equal(release.mock.callCount(), 1);
+  assert.equal(isDirectOnlyMp3(aspen.url), true);
+  assert.equal(engine.audio.src, aspen.url);
+  assert.equal(engine.status, 'loading');
+  assert.equal(details.at(-1).detail, 'Esperando audio de Edge...');
+
+  // Extended timeout for 96 kbps (~102.5 s): still loading at 90 s, plays when Edge finishes buffering
+  t.mock.timers.tick(90000);
+  assert.equal(engine.status, 'loading');
+  engine.audio.dispatchEvent(new Event('playing'));
+  assert.equal(engine.status, 'playing');
+
+  // Re-playing the same station in the session skips MSE and goes straight to direct audio
+  await engine.play(aspen);
+  assert.equal(fetchCount, 1);
+  assert.equal(engine.audio.src, aspen.url);
+  assert.equal(engine.status, 'loading');
 });
 
 function setup(t) {

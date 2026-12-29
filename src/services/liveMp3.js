@@ -1,11 +1,23 @@
 // Edge 159 regression: https://github.com/MicrosoftEdge/WebView2Feedback/issues/5858
+const MIN_LIVE_BYTES = 256 * 1024;
+const directOnlyUrls = new Set();
+
 export function needsMp3Bridge(station) {
   return station.codec?.toUpperCase() === 'MP3' &&
     /\bEdg\/159\./.test(window.navigator?.userAgent || '') &&
     !!window.MediaSource?.isTypeSupported?.('audio/mpeg');
 }
 
+export function isDirectOnlyMp3(url) {
+  return directOnlyUrls.has(url);
+}
+
+export function resetDirectOnlyMp3() {
+  directOnlyUrls.clear();
+}
+
 function waitFor(target, event, signal) {
+  if (signal.aborted) return Promise.reject(new Error('abort'));
   return new Promise((resolve, reject) => {
     function done(e) {
       target.removeEventListener(event, done);
@@ -21,20 +33,23 @@ function waitFor(target, event, signal) {
 }
 
 // Keep a single append in flight. Discard old audio during long sessions.
+// A live radio stream must never end cleanly; servers such as StreamTheWorld
+// cut non-Range browser fetch requests after ~32 KiB, so EOF triggers fallback.
 async function feed(source, audio, url, signal) {
   await waitFor(source, 'sourceopen', signal);
   const buffer = source.addSourceBuffer('audio/mpeg');
   const response = await fetch(url, { signal, credentials: 'omit', cache: 'no-store' });
   if (!response.ok || !response.body) throw new Error('HTTP ' + response.status);
   const reader = response.body.getReader();
+  let bytes = 0;
   while (!signal.aborted) {
     const { done, value } = await reader.read();
     if (signal.aborted) return;
     if (done) {
-      if (!buffer.buffered.length) throw new Error('Empty stream');
-      source.endOfStream();
-      return;
+      if (bytes < MIN_LIVE_BYTES) directOnlyUrls.add(url);
+      throw new Error(bytes ? 'Stream ended early' : 'Empty stream');
     }
+    bytes += value.byteLength;
     const time = audio.currentTime;
     if (time > 45 && buffer.buffered.length && buffer.buffered.start(0) < time - 45) {
       buffer.remove(0, time - 20);

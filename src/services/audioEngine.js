@@ -1,7 +1,7 @@
 import { createMeter, createSound, inspectTrack } from './sound.js';
 import { reportStationClick } from './radioApi.js';
 import { getCountryLabel } from '../data/presets.js';
-import { needsMp3Bridge, openLiveMp3 } from './liveMp3.js';
+import { isDirectOnlyMp3, needsMp3Bridge, openLiveMp3 } from './liveMp3.js';
 
 let hlsModulePromise = null;
 async function loadHls() {
@@ -78,7 +78,13 @@ export class RadioAudioEngine {
     });
 
     this.audio.addEventListener('pause', () => {
-      if (this.mode !== 'radio' || !this.audio.paused || !this.audio.currentSrc || this._tryingCors) return;
+      if (
+        this.mode !== 'radio' ||
+        !this.audio.paused ||
+        !this.audio.currentSrc ||
+        this._tryingCors ||
+        this._switchingSource
+      ) return;
       this._clearWatchdog();
       if (this.status !== 'idle' && this.status !== 'error') {
         this._setStatus('paused');
@@ -189,13 +195,17 @@ export class RadioAudioEngine {
     }
   }
 
+  _releaseCapture() {
+    this.radioSource?.disconnect();
+    this.capture?.getTracks().forEach(track => track.stop());
+    this.radioSource = this.capture = this.radioMeter = null;
+  }
+
   _releaseRadio() {
     this._mp3Fallback = null;
     this._closeMp3?.();
     this._closeMp3 = null;
-    this.radioSource?.disconnect();
-    this.capture?.getTracks().forEach(track => track.stop());
-    this.radioSource = this.capture = this.radioMeter = null;
+    this._releaseCapture();
   }
 
   _captureRadio() {
@@ -207,7 +217,7 @@ export class RadioAudioEngine {
       this.radioMeter = createMeter(ctx);
       this.radioSource.connect(this.radioMeter.node);
     } catch {
-      this._releaseRadio();
+      this._releaseCapture();
     }
   }
 
@@ -367,18 +377,27 @@ export class RadioAudioEngine {
       if (edgeMp3) {
         const fallback = (err) => {
           if (seq !== this._playSeq || this._mp3Fallback !== fallback) return;
-          console.debug('WorldRadio: MP3 directo en Edge', err?.name);
+          console.debug('WorldRadio: MP3 directo en Edge', err?.message || err?.name);
           this._clearWatchdog();
           this._releaseRadio();
           this._setStatus('loading', 'Esperando audio de Edge...');
           watchStartup();
-          this.audio.src = streamUrl;
-          this.audio.load();
-          this.audio.play().catch(error => {
-            if (seq === this._playSeq) this._handleStreamFailure(this._formatPlayError(error));
-          });
+          this._switchingSource = true;
+          try {
+            this.audio.src = streamUrl;
+            this.audio.load();
+            this.audio.play().catch(error => {
+              if (seq === this._playSeq) this._handleStreamFailure(this._formatPlayError(error));
+            });
+          } finally {
+            this._switchingSource = false;
+          }
         };
         this._mp3Fallback = fallback;
+        if (isDirectOnlyMp3(streamUrl)) {
+          fallback(new Error('Direct MP3 cached'));
+          return;
+        }
         this._watchdog = setTimeout(fallback, 8000);
         try {
           this._closeMp3 = openLiveMp3(this.audio, streamUrl, fallback);

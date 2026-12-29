@@ -2,6 +2,13 @@
 
 Todos los cambios relevantes de **WorldRadio — Sintonizador Mundial** se documentan en este archivo.
 
+## [1.5.6] - 2026-12-29
+
+### Corregido
+- En Edge 159 ([WR-001](docs/edge-159-mp3.md)), las emisoras MP3 que cierran el `fetch()` sin cabecera `Range` tras enviar un bloque inicial corto (como Aspen 102.3 en StreamTheWorld / Triton Digital, que corta a 32 KiB) ya no se detienen a los pocos segundos: el puente MSE trata el cierre inesperado de un stream en vivo como fallo y cambia automáticamente al reproductor `<audio>` directo con el plazo extendido de Edge.
+- Las direcciones con corte temprano (< 256 KiB) en el puente MSE pasan directo al reproductor nativo en reintentos dentro de la misma sesión, evitando cortes repetidos al pausar y reanudar.
+- Un fallo de `captureStream()` en el visualizador ya no cierra el puente MSE activo, y el indicador de estado muestra «Esperando audio de Edge...» durante la carga directa.
+
 ## [1.5.5] - 2026-12-24
 
 - [Auditoría de Radio Browser](docs/radio-audit.json) reproducible con `node scripts/audit-radio.mjs`. Las búsquedas y la radio aleatoria descartan fichas marcadas fuera de servicio incluso si el servidor omite el filtro.

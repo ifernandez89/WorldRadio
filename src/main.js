@@ -190,13 +190,13 @@ function updateVuFromFft(fft) {
 }
 
 const engine = new RadioAudioEngine({
-  onStateChange: ({ mode, status, station, localTrack, volume, muted }) => {
+  onStateChange: ({ mode, status, station, localTrack, volume, muted, detail }) => {
     state.playbackMode = mode;
     state.playerStatus = status;
     if (status === 'playing' && mode === 'radio' && station) stationPlaying(station);
     state.currentStation = mode === 'radio' ? station : null;
     state.currentLocalTrack = mode === 'local' ? localTrack : null;
-    renderTunerState({ mode, status, station, localTrack, volume, muted });
+    renderTunerState({ mode, status, station, localTrack, volume, muted, detail });
     fractalVis.setPlaybackState({ mode, status, station, localTrack, volume, muted });
     syncActiveCards();
     syncActiveLocalRows();
@@ -363,7 +363,7 @@ function renderGenreRack() {
 }
 
 // ==================== RENDER TUNER ====================
-function renderTunerState({ mode = 'radio', status, station, localTrack, volume, muted }) {
+function renderTunerState({ mode = 'radio', status, station, localTrack, volume, muted, detail = '' }) {
   el.tunerDeck.dataset.status = status;
   el.miniPlayer.dataset.status = status;
 
@@ -378,7 +378,7 @@ function renderTunerState({ mode = 'radio', status, station, localTrack, volume,
       }
     : {
         idle: 'EN ESPERA',
-        loading: 'SINTONIZANDO...',
+        loading: detail && detail !== 'Sintonizando señal...' ? detail.toUpperCase() : 'SINTONIZANDO...',
         playing: 'EN VIVO · ON AIR',
         paused: 'EN PAUSA',
         error: 'SEÑAL INTERRUMPIDA',
